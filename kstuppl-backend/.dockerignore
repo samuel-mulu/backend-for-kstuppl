@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.git
+.pgdata
+storage
+.test-storage
+.e2e-storage
+coverage
+tests
+*.log
