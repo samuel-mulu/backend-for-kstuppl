@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+
+/* ───────────── PERFECT KSTUPPL design tokens — Modern Academic Editorial ───────────── */
+@theme {
+  --color-evergreen: #103d35;
+  --color-evergreen-900: #0b2c26;
+  --color-jade: #0b7165;
+  --color-jade-hover: #095c53;
+  --color-jade-50: #e8f2f0;
+  --color-gold: #d5ae63;
+  --color-gold-50: #f8f1e2;
+  --color-paper: #f7f7f2;
+  --color-ink: #17251f;
+  --color-muted: #53635b;
+  --color-line: #dde5df;
+  --color-line-strong: #b9c7be;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --color-info: #1d4ed8;
+
+  --font-heading: var(--font-manrope), var(--font-ethiopic), system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-ethiopic), system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), var(--font-ethiopic), Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+
+  --shadow-sm: 0 1px 2px rgb(23 37 31 / 0.06);
+  --shadow-md: 0 2px 8px rgb(23 37 31 / 0.08);
+  --shadow-lg: 0 12px 32px rgb(23 37 31 / 0.14);
+
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.08;
+  --breakpoint-xs: 26rem;
+  --animate-fade-in: fade-in 160ms ease-out;
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --text-display: 3.5rem;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-paper font-sans text-[16px] leading-[1.6] text-ink antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-heading tracking-[-0.015em] text-ink;
+  }
+  :lang(am), :lang(ti) {
+    font-family: var(--font-ethiopic), var(--font-inter), sans-serif;
+  }
+  a {
+    @apply underline-offset-4;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-gold) 45%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  code, kbd, pre {
+    @apply font-mono;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8;
+  }
+  .eyebrow {
+    @apply font-sans text-[12px] font-semibold uppercase tracking-[0.16em] text-jade;
+  }
+  .rule-gold {
+    @apply block h-[3px] w-14 bg-gold;
+  }
+  /* Long-form reading: lesson articles, course descriptions, legal pages. */
+  .prose-academic {
+    @apply font-serif text-[17px] leading-[1.75] text-ink;
+  }
+  .prose-academic h1, .prose-academic h2, .prose-academic h3 {
+    @apply font-heading mt-8 mb-3 leading-tight;
+  }
+  .prose-academic h2 { @apply text-[24px]; }
+  .prose-academic h3 { @apply text-[19px]; }
+  .prose-academic p { @apply my-4; }
+  .prose-academic ul { @apply my-4 list-disc pl-6; }
+  .prose-academic ol { @apply my-4 list-decimal pl-6; }
+  .prose-academic li { @apply my-1.5; }
+  .prose-academic a { @apply text-jade underline; }
+  .prose-academic blockquote { @apply my-6 border-l-2 border-gold pl-5 italic text-muted; }
+  .prose-academic code { @apply bg-jade-50 px-1 py-0.5 text-[0.88em]; }
+  .prose-academic pre { @apply my-5 overflow-x-auto border border-line bg-white p-4 text-[14px] leading-relaxed; }
+  .prose-academic pre code { @apply bg-transparent p-0; }
+  .prose-academic table { @apply my-5 w-full border-collapse text-[15px]; }
+  .prose-academic th, .prose-academic td { @apply border border-line px-3 py-2 text-left; }
+  .prose-academic hr { @apply my-8 border-line; }
+}

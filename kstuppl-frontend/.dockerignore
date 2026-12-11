@@ -1,0 +1,12 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+.git
+test-results
+playwright-report
+blob-report
+tests
+tsconfig.tsbuildinfo
+*.log
