@@ -1,0 +1,85 @@
+# Render Blueprint for the PERFECT KSTUPPL API (kstuppl-backend).
+# Render → New → Blueprint → pick this repository. Values marked `sync: false` are asked for once.
+# Full guide: docs/deploy-render-vercel.md
+#
+# Region: Ohio sits next to the Neon database (us-east-2) and Vercel's Cleveland region (cle1).
+# Every page makes several API calls and every API call several database queries, so keeping all
+# three in one region matters more than anything else for speed.
+services:
+  - type: web
+    name: kstuppl-api
+    runtime: node
+    region: ohio
+    plan: free # sleeps after 15 idle minutes (first request then takes ~1 min); starter keeps it awake
+    rootDir: kstuppl-backend
+    # NODE_ENV=production would skip devDependencies, but the build needs TypeScript and the Prisma CLI.
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    # Migrations and the idempotent reference-data seed run before the server starts. On a paid plan
+    # you can move the first two steps to a preDeployCommand.
+    startCommand: npx prisma migrate deploy && npm run seed && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: '1'
+      - key: LOG_LEVEL
+        value: info
+
+      # Database: the Neon *direct* connection string (host without "-pooler"), ending in ?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+
+      # The web application's public address, e.g. https://kstuppl.vercel.app (used in emails,
+      # payment return links and certificate QR codes).
+      - key: APP_ORIGIN
+        sync: false
+
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Copy this generated value into the Vercel project as GATEWAY_SECRET.
+      - key: GATEWAY_SECRET
+        generateValue: true
+
+      # First super administrator, created on the first start. ADMIN_PASSWORD (16+ characters) can
+      # be deleted after you have signed in once.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+      # Email (verification, password reset, notifications). Any SMTP provider, e.g. Brevo.
+      - key: EMAIL_TRANSPORT
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+      # Files: Render's disk is wiped on every deploy, so uploads live in Cloudflare R2.
+      - key: STORAGE_DRIVER
+        value: r2
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+
+      # Optional. Empty Chapa keys keep checkout closed (payments are never simulated).
+      - key: CHAPA_SECRET_KEY
+        sync: false
+      - key: CHAPA_WEBHOOK_SECRET
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false

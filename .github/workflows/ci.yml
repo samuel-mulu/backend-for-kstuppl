@@ -1,0 +1,113 @@
+# Runs on every push and pull request. Assumes this repository root holds kstuppl-backend,
+# kstuppl-frontend and deploy side by side. No job uses production credentials: tests run
+# against throwaway databases in the job's own PostgreSQL service, and payments stay unconfigured.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: kstuppl-backend } }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: kstuppl, POSTGRES_PASSWORD: local_password, POSTGRES_DB: kstuppl_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U kstuppl" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://kstuppl:local_password@localhost:5432/kstuppl_test
+      DATABASE_URL: postgresql://kstuppl:local_password@localhost:5432/kstuppl_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: kstuppl-backend/package-lock.json }
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: kstuppl-frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm, cache-dependency-path: kstuppl-frontend/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env: { BACKEND_URL: http://localhost:4000/api/v1 }
+
+  e2e:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: kstuppl, POSTGRES_PASSWORD: local_password, POSTGRES_DB: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U kstuppl" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      E2E_DATABASE_URL: postgresql://kstuppl:local_password@localhost:5432/kstuppl_e2e_test
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - run: npm ci
+        working-directory: kstuppl-backend
+      - run: npx prisma generate
+        working-directory: kstuppl-backend
+      - run: npm ci
+        working-directory: kstuppl-frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: kstuppl-frontend
+      - run: npm run build
+        working-directory: kstuppl-frontend
+        env: { BACKEND_URL: http://localhost:4100/api/v1 }
+      - run: npx playwright test
+        working-directory: kstuppl-frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            kstuppl-frontend/playwright-report
+            kstuppl-frontend/test-results
+          retention-days: 14
+
+  docker:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: API runtime image
+        uses: docker/build-push-action@v6
+        with: { context: kstuppl-backend, target: runtime, push: false, tags: 'kstuppl-api:ci' }
+      - name: API tools image (migrations and seed)
+        uses: docker/build-push-action@v6
+        with: { context: kstuppl-backend, target: tools, push: false, tags: 'kstuppl-api-tools:ci' }
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with: { context: kstuppl-frontend, push: false, tags: 'kstuppl-web:ci' }
+      - name: Compose file is valid
+        working-directory: deploy
+        run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=ci/' .env && IMAGE_TAG=ci docker compose -f compose.production.yml config --quiet

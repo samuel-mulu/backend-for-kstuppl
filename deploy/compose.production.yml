@@ -1,0 +1,100 @@
+# PERFECT KSTUPPL — single-host production stack.
+#
+#   cd deploy && cp .env.example .env   # fill in every value
+#   ./scripts/deploy.sh                  # backup → build → migrate → start
+#
+# Only nginx publishes ports. The API is reachable from the internet solely for Chapa's
+# callback and webhook; browsers talk to it through the web application's gateway.
+name: kstuppl
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '20m', max-file: '5' }
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kstuppl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: kstuppl
+      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C.UTF-8'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U kstuppl -d kstuppl']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # One-off: applies migrations and the idempotent seed. Run by deploy.sh before the API starts.
+  migrate:
+    image: kstuppl-api-tools:${IMAGE_TAG:?set IMAGE_TAG}
+    build: { context: ../kstuppl-backend, target: tools }
+    profiles: ['tools']
+    env_file: .env
+    environment: &api-env
+      NODE_ENV: production
+      DATABASE_URL: postgresql://kstuppl:${POSTGRES_PASSWORD}@postgres:5432/kstuppl
+      APP_ORIGIN: https://${DOMAIN:?set DOMAIN}
+      API_PUBLIC_URL: https://${DOMAIN}
+      PUBLIC_API_BASE: /api/backend
+      TRUST_PROXY: uniquelocal
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    image: kstuppl-api:${IMAGE_TAG}
+    build: { context: ../kstuppl-backend, target: runtime }
+    restart: unless-stopped
+    env_file: .env
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  # Re-verifies payments left pending (for example a closed browser) every 15 minutes.
+  scheduler:
+    image: kstuppl-api:${IMAGE_TAG}
+    restart: unless-stopped
+    env_file: .env
+    environment: *api-env
+    command: ['sh', '-c', 'while true; do node dist/jobs/reconcile-payments.js; sleep 900; done']
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  web:
+    image: kstuppl-web:${IMAGE_TAG}
+    build: { context: ../kstuppl-frontend }
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:4000/api/v1
+      APP_ORIGIN: https://${DOMAIN}
+      COOKIE_SECURE: 'true'
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_CERT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
+    depends_on:
+      web: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  postgres_data:
+  certbot_webroot:
