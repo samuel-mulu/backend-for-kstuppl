@@ -19,11 +19,15 @@ export default async function HomePage() {
     getTaxonomy(),
     tryPage<CourseCard>('courses', { featured: true, limit: 6 }),
     tryPage<CourseCard>('courses', { sort: 'newest', limit: 6 }),
-    tryPage<CourseCard>('courses', { price: 'free', sort: 'popular', limit: 3 }),
+    tryPage<CourseCard>('courses', { price: 'free', sort: 'popular', limit: 9 }),
     tryPage<LearningPathSummary>('learning-paths', { limit: 3 }),
   ]);
   const categories = taxonomy.categories.filter((c) => !c.parentId && c.isActive);
-  const showcase = featured.data.data.length ? featured.data.data : newest.data.data;
+  // Featured first, topped up with the newest so the three-column grid has no gaps; the free section
+  // then skips anything already shown above, so no course appears twice on the page.
+  const showcase = unique([...featured.data.data, ...newest.data.data]).slice(0, 6);
+  const shown = new Set(showcase.map((c) => c.id));
+  const freeCourses = free.data.data.filter((c) => !shown.has(c.id)).slice(0, 3);
   const totalCourses = newest.data.meta.total;
   const languages = taxonomy.languages.filter((l) => l.isActive);
 
@@ -51,35 +55,47 @@ export default async function HomePage() {
             <span className="rule-gold my-7" />
             <p className="max-w-xl font-serif text-[19px] leading-relaxed text-ink sm:text-[21px]">{t('lead')}</p>
             <CatalogSearch large className="mt-9 max-w-xl" />
-            <div className="mt-6 flex flex-wrap gap-3">
+            {/* One clear next step besides searching; the free route stays visible but quieter. */}
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Button asChild size="lg">
                 <Link href="/courses">
                   {t('browse')} <ArrowRight />
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="secondary">
-                <Link href="/free">{t('free')}</Link>
-              </Button>
+              <Link href="/free" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-jade no-underline hover:underline">
+                {t('orFree')} <ArrowRight className="size-4" aria-hidden />
+              </Link>
             </div>
           </div>
 
           {/* Editorial "table of contents" of the education stages, from the live taxonomy. */}
           <div className="relative self-center border border-line bg-white">
-            <CategoryScene slug="hero" className="aspect-[16/10] border-b border-line" sizes="(min-width: 1024px) 540px, 100vw" preload />
-            <div className="border-b border-line bg-evergreen px-6 py-5">
-              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">{t('contents')}</p>
-              <p className="mt-1 font-serif text-[22px] text-white">{t('everyStage')}</p>
+            {/* The photograph leads; the contents title sits on it, and the stage list below stays compact. */}
+            <div className="relative">
+              <CategoryScene slug="hero" className="aspect-[4/3]" sizes="(min-width: 1024px) 540px, 100vw" preload />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-evergreen via-evergreen/80 to-transparent px-6 pb-5 pt-16">
+                <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">{t('contents')}</p>
+                <p className="mt-1 font-serif text-[22px] text-white">{t('everyStage')}</p>
+              </div>
             </div>
-            <ol className="divide-y divide-line">
+            <ol className="grid divide-y divide-line border-t border-line sm:grid-cols-2 sm:divide-y-0">
               {categories.slice(0, 9).map((c, i) => (
-                <li key={c.id}>
-                  <Link href={`/categories/${c.slug}`} className="group flex items-baseline gap-4 px-6 py-3 no-underline hover:bg-jade-50">
-                    <span className="w-8 shrink-0 font-serif text-[15px] italic text-gold">{ROMAN[i]}</span>
-                    <span className="flex-1 font-heading text-[15.5px] font-semibold text-ink group-hover:text-jade">{c.name}</span>
-                    <span className="shrink-0 text-[12px] text-muted">{c.publishedCourses ? tc('courses', { count: c.publishedCourses }) : t('comingSoon')}</span>
+                <li key={c.id} className="sm:border-b sm:border-line sm:odd:border-r">
+                  <Link href={`/categories/${c.slug}`} className="group flex items-baseline gap-3 px-5 py-2.5 no-underline hover:bg-jade-50">
+                    <span className="w-7 shrink-0 font-serif text-[13px] italic text-gold">{ROMAN[i]}</span>
+                    <span className="flex-1 font-heading text-[14px] font-semibold leading-snug text-ink group-hover:text-jade">{c.name}</span>
+                    {!c.publishedCourses && <span className="shrink-0 text-[11px] text-muted">{t('comingSoon')}</span>}
                   </Link>
                 </li>
               ))}
+              {/* An odd number of stages leaves the two-column grid one cell short: point to the full list there. */}
+              {categories.slice(0, 9).length % 2 === 1 && (
+                <li className="hidden sm:block sm:border-b sm:border-line">
+                  <Link href="/categories" className="flex h-full items-center gap-1.5 px-5 py-2.5 text-[14px] font-semibold text-jade no-underline hover:bg-jade-50">
+                    {t('allLevels')} <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </li>
+              )}
               {!categories.length && <li className="px-6 py-8 text-[15px] text-muted">{t('catalogueEmpty')}</li>}
             </ol>
           </div>
@@ -170,10 +186,10 @@ export default async function HomePage() {
       )}
 
       {/* ───── Free learning ───── */}
-      {free.data.data.length > 0 && (
+      {freeCourses.length > 0 && (
         <section className="container-page py-16 lg:py-20">
           <SectionTitle eyebrow={t('freeEyebrow')} title={t('freeTitle')} link={{ href: '/free', label: t('allFree') }} />
-          <CourseGrid courses={free.data.data} />
+          <CourseGrid courses={freeCourses} />
         </section>
       )}
 
@@ -240,4 +256,9 @@ function SectionTitle({ eyebrow, title, link }: { eyebrow: string; title: string
       )}
     </div>
   );
+}
+
+function unique(courses: CourseCard[]) {
+  const seen = new Set<string>();
+  return courses.filter((c) => !seen.has(c.id) && seen.add(c.id));
 }

@@ -13,7 +13,7 @@
     "eyebrow": "One hub. Every level. Every skill. Every opportunity.",
     "title": "Your next chapter starts here.",
     "lead": "Academic education, practical skills and professional development. One connected learning experience for every stage of life.",
-    "browse": "Browse courses", "free": "Start with free courses",
+    "browse": "Browse courses", "free": "Start with free courses", "orFree": "or start with a free course",
     "contents": "Contents", "everyStage": "Every stage of learning", "comingSoon": "Coming soon", "catalogueEmpty": "The education catalogue is being prepared.",
     "featured": "Featured", "recent": "Recently published", "coursesTitle": "Courses to begin with",
     "allCourses": "All {count, plural, one {# course} other {# courses}}", "catalogue": "Course catalogue",
@@ -64,7 +64,7 @@
     "confirmEmail": "Confirm your email address before purchasing. Use the link we sent you, or resend it from your dashboard.",
     "payOnChapa": "You will pay securely on Chapa. Refunds can be requested within {days, plural, one {# day} other {# days}} of purchase.",
     "paymentsUnavailable": "Online payments are not available yet. This course will open for purchase once payments are enabled.",
-    "previewNote": "Free preview lessons are marked in the curriculum."
+    "previewNote": "Free preview lessons are marked in the curriculum.", "watchFree": "Watch a free lesson", "browseFree": "Browse free courses"
   },
   "player": {
     "learning": "Learning", "notEnrolled": "You are not enrolled in this course", "notEnrolledBody": "Enroll from the course page to start learning.", "viewCourse": "View course",

@@ -37,6 +37,7 @@ export default async function CourseDetailPage({ params }: Props) {
   const { slug } = await params;
   const [course, { data: settings }] = await Promise.all([getOr404<CourseDetail>(`courses/${encodeURIComponent(slug)}`), getPublicSettings()]);
   const lessons = course.sections.flatMap((s) => s.lessons);
+  const firstPreview = lessons.find((l) => l.isFreePreview);
   const quizzes = lessons.filter((l) => l.type === 'QUIZ').length;
   const assignments = lessons.filter((l) => l.type === 'ASSIGNMENT').length;
   const [t, tc, format] = await Promise.all([getTranslations('course'), getTranslations('common'), getFormatter()]);
@@ -100,7 +101,7 @@ export default async function CourseDetailPage({ params }: Props) {
           <div className="lg:row-span-2">
             <div id="enroll" className="scroll-mt-24 border border-white/15 bg-white text-ink shadow-lg lg:sticky lg:top-24">
               <CourseCover title={course.title} src={course.thumbnailUrl} category={course.primaryCategory?.name} />
-              <EnrollPanel course={{ id: course.id, slug: course.slug, priceMinor: course.priceMinor, status: course.status, firstLessonPreview: lessons.find((l) => l.isFreePreview)?.id ?? null }} paymentsAvailable={Boolean(settings?.paymentsAvailable)} refundDays={settings?.['commerce.refundWindowDays'] ?? 7} />
+              <EnrollPanel course={{ id: course.id, slug: course.slug, priceMinor: course.priceMinor, status: course.status, firstLessonPreview: firstPreview ? { id: firstPreview.id, title: firstPreview.title } : null }} paymentsAvailable={Boolean(settings?.paymentsAvailable)} refundDays={settings?.['commerce.refundWindowDays'] ?? 7} />
               <ul className="space-y-2.5 border-t border-line px-6 py-5 text-[14px]">
                 <li className="flex items-center gap-2.5">
                   <BookOpen className="size-4 text-jade" aria-hidden /> {t('lessonsInSections', { lessons: lessons.length, sections: course.sections.length })}

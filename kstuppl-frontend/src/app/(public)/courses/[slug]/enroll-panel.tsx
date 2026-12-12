@@ -11,13 +11,14 @@ import { api, ApiError, errorMessage } from '@/lib/api/client';
 import type { CourseDetail, CourseStatus } from '@/lib/api/types';
 import { useMe } from '@/lib/auth/use-session';
 import { money } from '@/lib/utils/format';
+import { PreviewButton } from './preview-button';
 
 export function EnrollPanel({
   course,
   paymentsAvailable,
   refundDays,
 }: {
-  course: { id: string; slug: string; priceMinor: number; status: CourseStatus; firstLessonPreview: string | null };
+  course: { id: string; slug: string; priceMinor: number; status: CourseStatus; firstLessonPreview: { id: string; title: string } | null };
   paymentsAvailable: boolean;
   refundDays: number;
 }) {
@@ -103,9 +104,19 @@ export function EnrollPanel({
             </p>
           </>
         ) : (
-          <div className="border border-[#ead7ae] bg-gold-50 px-4 py-3 text-[14px] text-[#5c4415]">{t('paymentsUnavailable')}</div>
+          <>
+            <div className="border border-[#ead7ae] bg-gold-50 px-4 py-3 text-[14px] text-[#5c4415]">{t('paymentsUnavailable')}</div>
+            {!course.firstLessonPreview && (
+              <Button asChild size="lg" variant="secondary" className="w-full">
+                <Link href="/free">{t('browseFree')}</Link>
+              </Button>
+            )}
+          </>
         )}
-        {course.firstLessonPreview && !v?.enrolled && <p className="text-center text-[13px] text-muted">{t('previewNote')}</p>}
+        {/* A taste of the course before any commitment, and the way forward while paid checkout is closed. */}
+        {course.firstLessonPreview && !v?.enrolled && !v?.canManage && course.status === 'PUBLISHED' && (
+          <PreviewButton slug={course.slug} lessonId={course.firstLessonPreview.id} title={course.firstLessonPreview.title} label={t('watchFree')} />
+        )}
         <FormError message={error ? (error instanceof ApiError && error.code === 'PREREQUISITES_INCOMPLETE' ? error.message : errorMessage(error)) : null} />
       </div>
     </div>
