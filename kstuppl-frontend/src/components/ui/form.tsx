@@ -15,14 +15,14 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 ));
 Textarea.displayName = 'Textarea';
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...props }, ref) => (
+/** Set as a style: a class name cannot hold the spaces inside this picture. */
+const CHEVRON = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='#53635B' stroke-width='2.5'><path d='m6 9 6 6 6-6'/></svg>")}")`;
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, style, children, ...props }, ref) => (
   <select
     ref={ref}
-    className={cn(
-      control,
-      "h-11 appearance-none bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2353635B' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")] bg-[length:12px] bg-[right_12px_center] bg-no-repeat pr-9",
-      className,
-    )}
+    className={cn(control, 'h-11 appearance-none truncate pr-9', className)}
+    style={{ backgroundImage: CHEVRON, backgroundSize: '12px', backgroundPosition: 'right 12px center', backgroundRepeat: 'no-repeat', ...style }}
     {...props}
   >
     {children}

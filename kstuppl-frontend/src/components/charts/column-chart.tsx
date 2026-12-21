@@ -46,6 +46,7 @@ export function ColumnChart({
   labelFormat = shortDate,
   unit = 'days',
   height = 200,
+  scaleTo = 0,
   className,
 }: {
   data: Point[];
@@ -55,6 +56,8 @@ export function ColumnChart({
   labelFormat?: (date: string) => string;
   unit?: string;
   height?: number;
+  /** Largest value of a neighbouring chart, so both are drawn to the same scale. */
+  scaleTo?: number;
   className?: string;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -69,7 +72,7 @@ export function ColumnChart({
     return () => ro.disconnect();
   }, []);
 
-  const max = useMemo(() => niceMax(Math.max(0, ...data.map((d) => d.value))), [data]);
+  const max = useMemo(() => niceMax(Math.max(0, scaleTo, ...data.map((d) => d.value))), [data, scaleTo]);
   const peak = useMemo(() => data.reduce((best, d, i) => (d.value > (data[best]?.value ?? -1) ? i : best), 0), [data]);
   const total = data.reduce((s, d) => s + d.value, 0);
   const tick = tickFormat ?? ((v: number) => (max >= 10_000 ? compact.format(v) : full.format(v)));

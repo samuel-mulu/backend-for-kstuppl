@@ -156,6 +156,8 @@ test.describe.serial('complete learning workflow', () => {
     await learner.goto('/register');
     await learner.getByLabel('Full name').fill(LEARNER.name);
     await learner.getByLabel('Email address').fill(LEARNER.email);
+    await learner.getByLabel('Phone number').fill('0911 000 001');
+    await learner.getByLabel('Nearest branch').selectOption({ label: 'Mekelle' });
     await learner.getByLabel('Password', { exact: true }).fill(LEARNER.password);
     await learner.getByLabel('I am 18 years of age or older').check();
     await learner.getByLabel(/I accept the/).check();

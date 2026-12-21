@@ -12,7 +12,7 @@ const VIEWPORTS = [
 ] as const;
 
 const PUBLIC = ['/', '/courses', '/categories', '/paths', '/free', '/pricing', '/teach', '/verify', '/login', '/register', '/contact', '/faq'];
-const STAFF = ['/admin', '/admin/users', '/admin/courses', '/admin/reports', '/admin/settings'];
+const STAFF = ['/admin', '/admin/students', '/admin/student-payments', '/admin/programs', '/admin/office', '/admin/sms', '/admin/accounting', '/admin/finance', '/admin/permissions', '/admin/users', '/admin/courses', '/admin/reports', '/admin/settings'];
 
 async function expectNoHorizontalScroll(page: Page, path: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

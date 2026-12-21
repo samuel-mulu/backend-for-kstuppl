@@ -10,7 +10,9 @@ export interface UserRow {
   createdAt: string;
   roles: Role[];
   instructorStatus: string | null;
+  staffBranch: { id: string; name: string } | null;
+  student: { id: string; studentNo: string } | null;
   _count: { enrollments: number; courses: number };
 }
 
-export const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Learner', INSTRUCTOR: 'Instructor', ADMIN: 'Admin', SUPER_ADMIN: 'Super admin' };
+export const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Learner', INSTRUCTOR: 'Instructor', REGISTRAR: 'Registrar & cashier', ADMIN: 'Admin', SUPER_ADMIN: 'Super admin' };

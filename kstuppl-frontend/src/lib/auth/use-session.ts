@@ -46,11 +46,16 @@ function useMeQuery() {
 
 export const hasRole = (me: Me | null | undefined, ...roles: Role[]) => Boolean(me?.roles.some((r) => roles.includes(r)));
 export const isStaff = (me: Me | null | undefined) => hasRole(me, 'ADMIN', 'SUPER_ADMIN');
+/** Everyone who may open the administration area. Each page still checks its own permission. */
+export const usesAdmin = (me: Me | null | undefined) => isStaff(me) || hasRole(me, 'REGISTRAR');
 export const hasPermission = (me: Me | null | undefined, permission: string) => Boolean(me && (me.roles.includes('SUPER_ADMIN') || me.permissions.includes(permission)));
+
+/** First page of the administration area: registrars start at the student table. */
+export const adminHome = (me: Me) => (isStaff(me) ? '/admin' : '/admin/students');
 
 /** Where a user lands after signing in. */
 export function homeFor(me: Me) {
-  if (isStaff(me)) return '/admin';
+  if (usesAdmin(me)) return adminHome(me);
   if (hasRole(me, 'INSTRUCTOR')) return '/instructor';
   if (!me.onboarded) return '/onboarding';
   return '/learning';

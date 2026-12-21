@@ -11,6 +11,9 @@ RUN npm ci
 FROM deps AS build
 COPY . .
 ENV NODE_ENV=production
+# Public address of the API for live updates; becomes part of the security policy at build time.
+ARG LIVE_URL=
+ENV LIVE_URL=$LIVE_URL
 RUN npm run build
 
 FROM base AS runtime

@@ -1,14 +1,15 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
-import { Checkbox, Field, FormError, Input } from '@/components/ui/form';
+import { Checkbox, Field, FormError, Input, Select } from '@/components/ui/form';
+import type { PublicOffice } from '@/features/office/types';
 import { api, ApiError, errorMessage } from '@/lib/api/client';
 import type { Me } from '@/lib/api/types';
 import { safeNext, useAcceptSession } from '@/lib/auth/use-session';
@@ -17,6 +18,8 @@ import { PasswordInput, passwordRule } from '../password-input';
 const schema = z.object({
   name: z.string().trim().min(2, 'Enter your full name').max(100),
   email: z.string().trim().email('Enter a valid email address'),
+  phone: z.string().refine((v) => /^(\+?\d{1,3}|0)?\d{9,12}$/.test(v.replace(/[\s()\-.]/g, '')), 'Enter a phone number, for example 0911 223 344'),
+  branchId: z.string().min(1, 'Choose a branch'),
   password: passwordRule(z),
   ageConfirmed: z.boolean().refine((v) => v, 'You must confirm that you are 18 or older'),
   terms: z.boolean().refine((v) => v, 'You must accept the terms to continue'),
@@ -28,9 +31,10 @@ export function RegisterForm() {
   const router = useRouter();
   const params = useSearchParams();
   const accept = useAcceptSession();
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: '', email: '', password: '', ageConfirmed: false, terms: false } });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: '', email: '', phone: '', branchId: '', password: '', ageConfirmed: false, terms: false } });
+  const office = useQuery({ queryKey: ['office'], queryFn: () => api.get<PublicOffice>('office'), staleTime: 5 * 60_000 });
   const register = useMutation({
-    mutationFn: ({ name, email, password }: Values) => api.post<{ user: Me }>('auth/register', { name, email, password, ageConfirmed: true }),
+    mutationFn: ({ name, email, phone, branchId, password }: Values) => api.post<{ user: Me }>('auth/register', { name, email, phone, branchId, password, ageConfirmed: true }),
     onSuccess: ({ user }) => {
       accept(user);
       const next = safeNext(params.get('next'));
@@ -53,6 +57,21 @@ export function RegisterForm() {
         </Field>
         <Field label={t('email')} error={errors.email?.message} hint="We will send a confirmation link to this address.">
           {(p) => <Input {...p} type="email" autoComplete="email" {...form.register('email')} />}
+        </Field>
+        <Field label={t('phone')} error={errors.phone?.message} hint={t('phoneHint')}>
+          {(p) => <Input {...p} type="tel" inputMode="tel" autoComplete="tel" placeholder="0911 223 344" {...form.register('phone')} />}
+        </Field>
+        <Field label={t('branch')} error={errors.branchId?.message ?? (office.error ? errorMessage(office.error) : undefined)}>
+          {(p) => (
+            <Select {...p} {...form.register('branchId')}>
+              <option value="">{t('chooseBranch')}</option>
+              {office.data?.branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          )}
         </Field>
         <Field label={t('password')} error={errors.password?.message} hint="At least 10 characters. A short phrase is easier to remember.">
           {(p) => <PasswordInput {...p} autoComplete="new-password" {...form.register('password')} />}

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { ColumnChart } from '@/components/charts/column-chart';
+import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, LoadingBlock, PageHeader, Stat } from '@/components/ui/display';
 import { api, errorMessage } from '@/lib/api/client';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
@@ -29,7 +30,18 @@ export default function AdminOverview() {
   if (me && !canReports) {
     return (
       <>
-        <PageHeader eyebrow="Administration" title={`Welcome, ${me.name.split(' ')[0]}`} description="Use the navigation to reach the areas your permissions cover." />
+        <PageHeader
+          eyebrow="Administration"
+          title={`Welcome, ${me.name.split(' ')[0]}`}
+          description="Use the navigation to reach the areas your permissions cover."
+          actions={
+            hasPermission(me, 'students.manage') && (
+              <Button asChild>
+                <Link href="/admin/students">Open students</Link>
+              </Button>
+            )
+          }
+        />
       </>
     );
   }

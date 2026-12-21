@@ -3,17 +3,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, LoadingBlock } from '@/components/ui/display';
 import { Field, FormError, Select, Textarea } from '@/components/ui/form';
+import { emptyRequest, RequestFields, requestReady, useMyTraining, usePublicOffice } from '@/features/learner/training';
+import { EducationFields, EmergencyFields, AboutFields, personalBody, personalValues } from '@/features/office/personal-fields';
+import type { MyStudent } from '@/features/office/types';
 import { api, errorMessage } from '@/lib/api/client';
 import type { Me, Taxonomy } from '@/lib/api/types';
 import { safeNext, useMe } from '@/lib/auth/use-session';
 import { cn } from '@/lib/utils/format';
 
-const STEPS = ['Interests', 'Your stage', 'Your goal'] as const;
+const BASE_STEPS = ['Interests', 'Your stage', 'Your goal'];
 
 export function Onboarding() {
   const router = useRouter();
@@ -27,19 +30,36 @@ export function Onboarding() {
   const [levelId, setLevelId] = useState('');
   const [languageId, setLanguageId] = useState('');
   const [goal, setGoal] = useState('');
+  const tt = useTranslations('training');
+  // Training at a branch: an extra, optional step while programs are open for registration.
+  const office = usePublicOffice();
+  const training = useMyTraining();
+  const [request, setRequest] = useState(emptyRequest);
+  const [about, setAbout] = useState(() => personalValues());
+  const offersTraining = Boolean(office.data?.programs.length && training.data && !training.data.registrations.length);
+  const steps = offersTraining ? [...BASE_STEPS, tt('step')] : BASE_STEPS;
 
   const save = useMutation({
-    mutationFn: () =>
-      api.put('me/profile', {
+    mutationFn: async () => {
+      if (offersTraining && step === 3 && requestReady(request)) {
+        const { phone: _phone, ...details } = personalBody(about);
+        await api.put('me/student', details);
+        // Remembered at once, so pressing the button again after a later error does not ask twice.
+        qc.setQueryData(['my-training'], await api.post<MyStudent>('me/student/programs', request));
+      }
+      return api.put('me/profile', {
         interestIds: interests,
         educationLevelId: levelId || null,
         languageId: languageId || null,
         learningGoal: goal.trim() || null,
         locale: ['en', 'am', 'ti'].includes(locale) ? locale : 'en',
         completeOnboarding: true,
-      }),
+      });
+    },
     onSuccess: () => {
       qc.setQueryData<Me | null>(['me'], (m) => (m ? { ...m, onboarded: true } : m));
+      void qc.invalidateQueries({ queryKey: ['my-training'] });
+      if (request.programId && requestReady(request) && step === 3) return router.replace('/learning/programs');
       const next = safeNext(params.get('next'));
       const firstInterest = taxonomy.data?.categories.find((c) => c.id === interests[0]);
       router.replace(next ?? (firstInterest ? `/categories/${firstInterest.slug}` : '/learning'));
@@ -56,10 +76,10 @@ export function Onboarding() {
     <div className="pt-6">
       <p className="eyebrow">Welcome{me ? `, ${me.name.split(' ')[0]}` : ''}</p>
       <h1 className="mt-2 text-[32px] font-extrabold">Let us shape your learning</h1>
-      <p className="mt-2 text-[16px] text-muted">Three short questions help us recommend the right courses. You can change these answers later in your profile.</p>
+      <p className="mt-2 text-[16px] text-muted">A few short questions help us recommend the right courses. You can change these answers later in your profile.</p>
 
       <ol className="mt-8 flex gap-2" aria-label="Progress">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <li key={s} className="flex-1">
             <div className={cn('h-1', i <= step ? 'bg-jade' : 'bg-line')} />
             <p className={cn('mt-2 text-[13px] font-semibold', i === step ? 'text-jade' : 'text-muted')} aria-current={i === step ? 'step' : undefined}>
@@ -134,9 +154,26 @@ export function Onboarding() {
             <Field label="Your goal" optional hint="For example: prepare for the grade 12 national exam, or learn bookkeeping for my business.">
               {(p) => <Textarea {...p} rows={4} maxLength={500} value={goal} onChange={(e) => setGoal(e.target.value)} />}
             </Field>
-            <FormError message={save.error ? errorMessage(save.error) : null} />
           </div>
         )}
+        {step === 3 && office.data && (
+          <div className="space-y-5">
+            <h2 className="text-[20px] font-bold">{tt('startTitle')}</h2>
+            <p className="text-muted">{tt('optional')}</p>
+            <RequestFields value={request} onChange={setRequest} programs={office.data.programs} optional />
+            {request.programId && (
+              <details className="border-t border-line pt-5">
+                <summary className="cursor-pointer font-semibold text-jade">{tt('more')}</summary>
+                <div className="mt-5 space-y-6">
+                  <AboutFields values={about} onChange={(c) => setAbout({ ...about, ...c })} errors={{}} />
+                  <EducationFields values={about} onChange={(c) => setAbout({ ...about, ...c })} errors={{}} levels={office.data.levels} />
+                  <EmergencyFields values={about} onChange={(c) => setAbout({ ...about, ...c })} errors={{}} />
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+        {step >= 2 && <FormError message={save.error ? errorMessage(save.error) : null} />}
         <div className="mt-8 flex items-center justify-between border-t border-line pt-6">
           {step > 0 ? (
             <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
@@ -147,10 +184,10 @@ export function Onboarding() {
               Skip for now
             </Button>
           )}
-          {step < STEPS.length - 1 ? (
+          {step < steps.length - 1 ? (
             <Button onClick={() => setStep((s) => s + 1)}>Continue</Button>
           ) : (
-            <Button loading={save.isPending} onClick={() => save.mutate()}>
+            <Button loading={save.isPending} disabled={Boolean(step === 3 && request.programId && !requestReady(request))} onClick={() => save.mutate()}>
               Finish and explore courses
             </Button>
           )}

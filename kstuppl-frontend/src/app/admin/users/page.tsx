@@ -13,6 +13,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { SearchBox, Toolbar, useListState } from '@/features/admin/toolbar';
 import { ROLE_LABEL, type UserRow } from '@/features/admin/types';
+import { useOfficeOptions } from '@/features/office/shared';
 import { api, ApiError, errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/api/types';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
@@ -92,6 +93,7 @@ export default function UsersPage() {
                         </Badge>
                       ))}
                     </div>
+                    {u.staffBranch && <p className="mt-1 text-[13px] text-muted">{u.staffBranch.name} branch</p>}
                   </Td>
                   <Td className="hidden whitespace-nowrap text-muted md:table-cell">{formatDate(u.createdAt)}</Td>
                   <Td className="hidden whitespace-nowrap text-muted lg:table-cell">{u.lastLoginAt ? relativeTime(u.lastLoginAt) : 'Never'}</Td>
@@ -110,15 +112,18 @@ export default function UsersPage() {
   );
 }
 
+const EMPTY_INVITE = { name: '', email: '', role: 'INSTRUCTOR' as 'INSTRUCTOR' | 'REGISTRAR' | 'ADMIN', branchId: '' };
+
 function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { data: me } = useMe();
   const qc = useQueryClient();
   const toast = useToast();
   const canInviteAdmin = hasPermission(me, 'admins.manage');
-  const [form, setForm] = useState({ name: '', email: '', role: 'INSTRUCTOR' as 'INSTRUCTOR' | 'ADMIN' });
+  const { data: office } = useOfficeOptions(open && canInviteAdmin);
+  const [form, setForm] = useState(EMPTY_INVITE);
   const [result, setResult] = useState<{ inviteUrl: string; emailSent: boolean; user: { name: string; email: string } } | null>(null);
   const m = useMutation({
-    mutationFn: () => api.post<{ inviteUrl: string; emailSent: boolean; user: { id: string; name: string; email: string } }>('admin/invitations', form),
+    mutationFn: () => api.post<{ inviteUrl: string; emailSent: boolean; user: { id: string; name: string; email: string } }>('admin/invitations', { name: form.name, email: form.email, role: form.role, ...(form.role === 'REGISTRAR' ? { branchId: form.branchId || null } : {}) }),
     onSuccess: (r) => {
       setResult(r);
       void qc.invalidateQueries({ queryKey: ['admin-users'] });
@@ -128,7 +133,7 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   const close = (o: boolean) => {
     if (!o) {
       setResult(null);
-      setForm({ name: '', email: '', role: 'INSTRUCTOR' });
+      setForm(EMPTY_INVITE);
       m.reset();
     }
     onOpenChange(o);
@@ -187,14 +192,29 @@ function InviteDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
           <Field label="Email" error={fe.email}>
             {(p) => <Input {...p} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
           </Field>
-          <Field label="Role" hint={canInviteAdmin ? undefined : 'Only a super administrator can invite administrators.'}>
+          <Field label="Role" hint={canInviteAdmin ? undefined : 'Only a super administrator can invite registrars and administrators.'}>
             {(p) => (
-              <Select {...p} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as 'INSTRUCTOR' | 'ADMIN' })}>
+              <Select {...p} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as typeof form.role })}>
                 <option value="INSTRUCTOR">Instructor</option>
+                {canInviteAdmin && <option value="REGISTRAR">Registrar & cashier</option>}
                 {canInviteAdmin && <option value="ADMIN">Administrator</option>}
               </Select>
             )}
           </Field>
+          {form.role === 'REGISTRAR' && (
+            <Field label="Branch" error={fe.branchId} hint="A registrar limited to a branch sees only that branch’s students, payments and SMS.">
+              {(p) => (
+                <Select {...p} value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
+                  <option value="">All branches</option>
+                  {office?.branches.filter((b) => b.isActive).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
         </div>
       )}
     </Dialog>

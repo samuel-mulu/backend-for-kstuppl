@@ -20,6 +20,7 @@ interface Setting {
 
 const GROUPS: { title: string; description: string; keys: string[] }[] = [
   { title: 'Platform', description: 'Contact details shown publicly', keys: ['platform.supportEmail'] },
+  { title: 'Office', description: 'Used on receipts, in SMS messages and for new student numbers', keys: ['office.name', 'office.phone', 'office.studentNumberPrefix', 'sms.autoReminders'] },
   { title: 'Registration', description: 'Who can create accounts and apply to teach', keys: ['registration.minimumAge', 'registration.instructorApplicationsOpen'] },
   { title: 'Commerce', description: 'Payments, pricing limits and refunds. Prices are in ETB.', keys: ['commerce.paymentsEnabled', 'commerce.minCoursePriceMinor', 'commerce.maxCoursePriceMinor', 'commerce.refundWindowDays'] },
   { title: 'Certificates', description: 'Printed on newly issued certificates', keys: ['certificates.issuerName', 'certificates.signatoryName', 'certificates.signatoryTitle'] },
@@ -76,6 +77,9 @@ export default function SettingsPage() {
                   </Field>
                 );
               })}
+              {g.title === 'Office' && draft['sms.autoReminders'] === true && original['sms.autoReminders'] === false && (
+                <Notice tone="warning">Students who are already overdue will receive an SMS. Check the “Due & overdue” list before you save. Each payment gets at most 3 overdue reminders.</Notice>
+              )}
               {g.title === 'Commerce' && draft['commerce.paymentsEnabled'] === true && (
                 <Notice tone="info">Checkout opens only when this is on and Chapa credentials are configured on the server. See System for the integration status.</Notice>
               )}

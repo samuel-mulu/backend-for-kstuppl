@@ -7,9 +7,12 @@ import { use, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, LoadingBlock, PageHeader, StatusBadge } from '@/components/ui/display';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import { Field, Select } from '@/components/ui/form';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { ROLE_LABEL, type UserRow } from '@/features/admin/types';
+import { useOfficeOptions } from '@/features/office/shared';
+import { StudentDialog } from '@/features/office/student-dialog';
 import { api, errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/api/types';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
@@ -21,7 +24,8 @@ interface UserDetail extends UserRow {
   orders: { id: string; status: string; totalMinor: number; createdAt: string }[];
 }
 
-const ALL_ROLES: Role[] = ['STUDENT', 'INSTRUCTOR', 'ADMIN', 'SUPER_ADMIN'];
+const ALL_ROLES: Role[] = ['STUDENT', 'INSTRUCTOR', 'REGISTRAR', 'ADMIN', 'SUPER_ADMIN'];
+const PRIVILEGED: Role[] = ['REGISTRAR', 'ADMIN', 'SUPER_ADMIN'];
 
 export default function AdminUserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -30,6 +34,9 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
   const toast = useToast();
   const key = ['admin-user', id];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<UserDetail>(`admin/users/${id}`) });
+  const [recordOpen, setRecordOpen] = useState(false);
+  const canAdmins = hasPermission(me, 'admins.manage');
+  const { data: office } = useOfficeOptions(canAdmins);
   const [statusOpen, setStatusOpen] = useState(false);
   const [roleAction, setRoleAction] = useState<{ role: Role; grant: boolean } | null>(null);
 
@@ -54,13 +61,17 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
     },
     onError: (e) => toast.error('Role not changed', errorMessage(e)),
   });
+  const branch = useMutation({
+    mutationFn: (branchId: string) => api.put<UserDetail>(`admin/users/${id}/branch`, { branchId: branchId || null }),
+    onSuccess: (d) => done(d, d.staffBranch ? `Now limited to ${d.staffBranch.name}` : 'Now sees all branches'),
+    onError: (e) => toast.error('Branch not changed', errorMessage(e)),
+  });
 
   if (q.isLoading) return <LoadingBlock rows={6} />;
   if (q.error || !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const u = q.data;
   const self = me?.id === u.id;
-  const canAdmins = hasPermission(me, 'admins.manage');
-  const editable = (r: Role) => (r === 'ADMIN' || r === 'SUPER_ADMIN' ? canAdmins : true) && !(self && (r === 'ADMIN' || r === 'SUPER_ADMIN'));
+  const editable = (r: Role) => !PRIVILEGED.includes(r) || (canAdmins && !self);
 
   return (
     <>
@@ -74,6 +85,11 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
         actions={
           <>
             <StatusBadge status={u.status} />
+            {u.student && hasPermission(me, 'students.manage') && (
+              <Button variant="secondary" size="sm" onClick={() => setRecordOpen(true)}>
+                Student record {u.student.studentNo}
+              </Button>
+            )}
             {!self && (
               <Button variant={u.status === 'ACTIVE' ? 'danger-outline' : 'secondary'} size="sm" onClick={() => setStatusOpen(true)}>
                 {u.status === 'ACTIVE' ? 'Suspend account' : 'Reactivate'}
@@ -175,6 +191,22 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
               );
             })}
           </ul>
+          {u.roles.includes('REGISTRAR') && (
+            <div className="border-t border-line px-5 py-4">
+              <Field label="Branch" hint="Limits students, payments and SMS to one branch.">
+                {(p) => (
+                  <Select {...p} value={u.staffBranch?.id ?? ''} disabled={!canAdmins || self || branch.isPending} onChange={(e) => branch.mutate(e.target.value)}>
+                    <option value="">All branches</option>
+                    {(office?.branches ?? (u.staffBranch ? [u.staffBranch] : [])).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+          )}
           <p className="border-t border-line px-5 py-3 text-[12px] text-muted">
             {u._count.courses} courses authored · {u._count.enrollments} enrollments
           </p>
@@ -196,12 +228,13 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
         open={Boolean(roleAction)}
         onOpenChange={(o) => !o && setRoleAction(null)}
         title={roleAction ? `${roleAction.grant ? 'Grant' : 'Remove'} the ${ROLE_LABEL[roleAction.role].toLowerCase()} role?` : ''}
-        description={roleAction?.grant && (roleAction.role === 'ADMIN' || roleAction.role === 'SUPER_ADMIN') ? 'This gives access to platform administration. The change is audited.' : 'The change takes effect at their next request and is audited.'}
+        description={roleAction?.grant && PRIVILEGED.includes(roleAction.role) ? (roleAction.role === 'REGISTRAR' ? 'This gives access to students and payments of all branches. You can limit it to one branch afterwards. The change is audited.' : 'This gives access to platform administration. The change is audited.') : 'The change takes effect at their next request and is audited.'}
         confirmLabel={roleAction?.grant ? 'Grant role' : 'Remove role'}
         tone={roleAction?.grant ? 'primary' : 'danger'}
         loading={role.isPending}
         onConfirm={() => roleAction && role.mutate(roleAction)}
       />
+      {recordOpen && u.student && <StudentDialog id={u.student.id} onClose={() => setRecordOpen(false)} />}
     </>
   );
 }

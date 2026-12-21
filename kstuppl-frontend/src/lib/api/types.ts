@@ -1,6 +1,6 @@
 // Response shapes of the PERFECT KSTUPPL API (see the backend OpenAPI document at /docs).
 
-export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'INSTRUCTOR' | 'STUDENT';
+export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'REGISTRAR' | 'INSTRUCTOR' | 'STUDENT';
 export type CourseStatus = 'DRAFT' | 'PENDING_REVIEW' | 'PUBLISHED' | 'CHANGES_REQUIRED' | 'ARCHIVED';
 export type Difficulty = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'ALL_LEVELS';
 export type LessonType = 'VIDEO' | 'ARTICLE' | 'QUIZ' | 'ASSIGNMENT';
@@ -16,6 +16,8 @@ export interface Me {
   emailVerified: boolean;
   onboarded: boolean;
   instructorStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
+  /** Set when an office account only sees one branch. */
+  staffBranch: { id: string; name: string } | null;
   createdAt: string;
 }
 

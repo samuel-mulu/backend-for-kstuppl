@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookMarked,
   BookOpen,
+  Building2,
   ClipboardCheck,
   Compass,
   CreditCard,
@@ -14,14 +15,18 @@ import {
   GraduationCap,
   Home,
   Inbox,
+  IdCard,
   KeyRound,
+  Landmark,
   LayoutDashboard,
   Library,
   ListChecks,
   Mail,
   Megaphone,
   Menu as MenuIcon,
+  MessageSquare,
   MessageSquareText,
+  Presentation,
   Receipt,
   RotateCcw,
   ScrollText,
@@ -32,6 +37,7 @@ import {
   UserCheck,
   UserCircle,
   Users,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -43,7 +49,8 @@ import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { EmptyState, Spinner } from '@/components/ui/display';
 import type { Me, Role } from '@/lib/api/types';
-import { hasPermission, hasRole, useMe } from '@/lib/auth/use-session';
+import { adminHome, hasPermission, hasRole, useMe, usesAdmin } from '@/lib/auth/use-session';
+import { LiveUpdates } from '@/lib/live/live-updates';
 import { cn } from '@/lib/utils/format';
 import { NotificationBell } from './notification-bell';
 import { UserMenu } from './user-menu';
@@ -55,7 +62,8 @@ interface NavItem {
   /** Message key in `shell` (learner navigation is translated; staff areas stay in English for now). */
   key?: string;
   icon: LucideIcon;
-  permission?: string;
+  /** Shown to accounts holding this permission, or any one of a list. */
+  permission?: string | string[];
   exact?: boolean;
 }
 interface NavGroup {
@@ -69,6 +77,7 @@ const LEARNER: NavGroup[] = [
     items: [
       { href: '/learning', label: 'Overview', key: 'overview', icon: LayoutDashboard, exact: true },
       { href: '/learning/courses', label: 'My courses', key: 'myCourses', icon: BookOpen },
+      { href: '/learning/programs', label: 'Training programs', key: 'programs', icon: Presentation },
       { href: '/learning/paths', label: 'Learning paths', key: 'paths', icon: Compass },
       { href: '/learning/assessments', label: 'Assessments', key: 'assessments', icon: ListChecks },
       { href: '/learning/certificates', label: 'Certificates', key: 'certificates', icon: Award },
@@ -109,6 +118,23 @@ const INSTRUCTOR: NavGroup[] = [
 const ADMIN: NavGroup[] = [
   { title: 'Overview', items: [{ href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'reports.view' }] },
   {
+    title: 'Office',
+    items: [
+      { href: '/admin/students', label: 'Students', icon: IdCard, permission: ['students.manage', 'payments.record', 'sms.send'] },
+      { href: '/admin/student-payments', label: 'Student payments', icon: Wallet, permission: ['payments.record', 'payments.void', 'accounting.manage'] },
+      { href: '/admin/sms', label: 'SMS', icon: MessageSquare, permission: ['sms.send', 'sms.manage'] },
+      { href: '/admin/programs', label: 'Programs', icon: Presentation, permission: 'office.manage' },
+      { href: '/admin/office', label: 'Office setup', icon: Building2, permission: 'office.manage' },
+    ],
+  },
+  {
+    title: 'Finance',
+    items: [
+      { href: '/admin/accounting', label: 'Income & expenses', icon: Landmark, permission: 'accounting.manage' },
+      { href: '/admin/finance', label: 'Finance report', icon: BarChart3, permission: ['accounting.manage', 'finance.view'] },
+    ],
+  },
+  {
     title: 'People',
     items: [
       { href: '/admin/users', label: 'Users & invitations', icon: Users, permission: 'users.manage' },
@@ -131,7 +157,7 @@ const ADMIN: NavGroup[] = [
     ],
   },
   {
-    title: 'Commerce',
+    title: 'Online sales',
     items: [
       { href: '/admin/orders', label: 'Orders & payments', icon: CreditCard, permission: 'finance.view' },
       { href: '/admin/refunds', label: 'Refunds', icon: RotateCcw, permission: 'finance.view' },
@@ -171,11 +197,11 @@ const ACCOUNT: NavGroup[] = [
 
 const NAV: Record<Area, NavGroup[]> = { learner: LEARNER, instructor: INSTRUCTOR, admin: ADMIN, account: ACCOUNT };
 const TITLE: Record<Area, string> = { learner: 'My learning', instructor: 'Instructor studio', admin: 'Administration', account: 'Account' };
-const ROLES: Record<Area, Role[] | null> = { learner: null, instructor: ['INSTRUCTOR'], admin: ['ADMIN', 'SUPER_ADMIN'], account: null };
+const ROLES: Record<Area, Role[] | null> = { learner: null, instructor: ['INSTRUCTOR'], admin: ['ADMIN', 'SUPER_ADMIN', 'REGISTRAR'], account: null };
 
 function visibleGroups(area: Area, me: Me) {
   return NAV[area]
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || hasPermission(me, i.permission)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || [i.permission].flat().some((p) => hasPermission(me, p))) }))
     .filter((g) => g.items.length);
 }
 
@@ -254,7 +280,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
       <div className="flex min-h-dvh items-center justify-center p-6">
         <EmptyState
           title="You do not have access to this area"
-          description={area === 'instructor' ? 'The instructor studio is available once your application to teach is approved.' : 'This area is restricted to platform administrators.'}
+          description={area === 'instructor' ? 'The instructor studio is available once your application to teach is approved.' : 'This area is for administrators and office staff.'}
           action={
             <Button asChild>
               <Link href={area === 'instructor' ? '/account/teach' : '/learning'}>{area === 'instructor' ? 'Apply to teach' : 'Go to my learning'}</Link>
@@ -269,6 +295,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[264px_1fr]">
+      <LiveUpdates />
       <aside className="sticky top-0 hidden h-dvh flex-col overflow-y-auto bg-evergreen px-4 py-5 lg:flex">
         <Logo inverted href="/" />
         <p className="mb-6 mt-6 px-3 font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-gold">{title}</p>
@@ -307,7 +334,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
         </header>
         {!me.emailVerified && <VerifyEmailBanner />}
         <main id="main" className={cn('flex-1 px-4 py-8 sm:px-6 lg:px-10', area === 'learner' && 'pb-28 lg:pb-8')}>
-          <div className="mx-auto w-full max-w-[1200px]">{children}</div>
+          <div className={cn('mx-auto w-full', area === 'admin' ? 'max-w-[1400px]' : 'max-w-[1200px]')}>{children}</div>
         </main>
       </div>
       {area === 'learner' && (
@@ -331,7 +358,7 @@ function AreaSwitcher({ me, area }: { me: Me; area: Area }) {
   const links = [
     area !== 'learner' && { href: '/learning', label: 'Learner view' },
     area !== 'instructor' && hasRole(me, 'INSTRUCTOR') && { href: '/instructor', label: 'Instructor studio' },
-    area !== 'admin' && hasRole(me, 'ADMIN', 'SUPER_ADMIN') && { href: '/admin', label: 'Administration' },
+    area !== 'admin' && usesAdmin(me) && { href: adminHome(me), label: 'Administration' },
   ].filter(Boolean) as { href: string; label: string }[];
   if (!links.length) return null;
   return (

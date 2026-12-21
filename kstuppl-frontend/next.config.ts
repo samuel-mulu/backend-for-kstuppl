@@ -4,6 +4,16 @@ import createNextIntlPlugin from 'next-intl/plugin';
 const isDev = process.env.NODE_ENV !== 'production';
 const r2 = 'https://*.r2.cloudflarestorage.com';
 
+/**
+ * The browser opens live updates straight to the API, so its public address must be allowed.
+ * LIVE_URL is only needed when BACKEND_URL is a private address that browsers cannot reach.
+ * Read when the site is built.
+ */
+function liveSources() {
+  const { origin } = new URL(process.env.LIVE_URL || process.env.BACKEND_URL || 'http://127.0.0.1:4000');
+  return `${origin} ${origin.replace(/^http/, 'ws')}`;
+}
+
 /** Content Security Policy: YouTube is the only third-party frame; uploads may go directly to R2. */
 const csp = [
   "default-src 'self'",
@@ -11,7 +21,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https://i.ytimg.com ${r2}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${r2}${isDev ? ' ws:' : ''}`,
+  `connect-src 'self' ${r2} ${liveSources()}${isDev ? ' ws:' : ''}`,
   'frame-src https://www.youtube-nocookie.com https://www.youtube.com',
   "form-action 'self'",
   "frame-ancestors 'none'",

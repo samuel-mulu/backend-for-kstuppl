@@ -30,7 +30,7 @@ const tones: Record<Tone, string> = {
   dark: 'border-evergreen bg-evergreen text-white',
 };
 export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
-  return <span className={cn('inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[12px] font-semibold leading-5', tones[tone], className)}>{children}</span>;
+  return <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-[2px] border px-2 py-0.5 text-[12px] font-semibold leading-5', tones[tone], className)}>{children}</span>;
 }
 
 export const STATUS_TONE: Record<string, Tone> = {

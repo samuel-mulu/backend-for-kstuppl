@@ -9,7 +9,8 @@ import { OWNER } from './tests/e2e/env';
  * Browsers: uses the locally installed Google Chrome (`channel: 'chrome'`). Set PW_CHANNEL to
  * another channel, or run `npx playwright install chromium` and set PW_CHANNEL=chromium.
  *
- * Run `npm run build` first; the web server uses `next start`.
+ * Build first with the API address the browser will use for live updates, because it is part of the
+ * security policy: `LIVE_URL=http://localhost:4100 npm run build`. The web server uses `next start`.
  */
 const API_PORT = Number(process.env.E2E_API_PORT ?? 4100);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
@@ -34,7 +35,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'workflow', testMatch: /workflow\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...(channel === 'chromium' ? {} : { channel }) } },
-    { name: 'responsive', testMatch: /responsive\.spec\.ts/, dependencies: ['workflow'], use: { ...(channel === 'chromium' ? {} : { channel }) } },
+    { name: 'office', testMatch: /office\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...(channel === 'chromium' ? {} : { channel }) } },
+    { name: 'responsive', testMatch: /responsive\.spec\.ts/, dependencies: ['workflow', 'office'], use: { ...(channel === 'chromium' ? {} : { channel }) } },
   ],
   webServer: [
     {
@@ -56,6 +58,7 @@ export default defineConfig({
         APP_ORIGIN: WEB,
         API_PUBLIC_URL: API,
         EMAIL_TRANSPORT: 'log',
+        SMS_TRANSPORT: 'log',
         STORAGE_DRIVER: 'local',
         LOCAL_STORAGE_DIR: './.e2e-storage',
         CHAPA_SECRET_KEY: '',

@@ -4,7 +4,7 @@ import { BookOpen, GraduationCap, LayoutDashboard, LogOut, Settings, Shield } fr
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { Me } from '@/lib/api/types';
-import { hasRole, isStaff, useSignOut } from '@/lib/auth/use-session';
+import { adminHome, hasRole, useSignOut, usesAdmin } from '@/lib/auth/use-session';
 import { Avatar } from '@/components/ui/display';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/navigation';
 
@@ -34,9 +34,9 @@ export function UserMenu({ me }: { me: Me }) {
             </Link>
           </MenuItem>
         )}
-        {isStaff(me) && (
+        {usesAdmin(me) && (
           <MenuItem asChild>
-            <Link href="/admin">
+            <Link href={adminHome(me)}>
               <Shield /> {t('admin')}
             </Link>
           </MenuItem>
@@ -56,7 +56,7 @@ export function UserMenu({ me }: { me: Me }) {
 }
 
 export function DashboardLink({ me }: { me: Me }) {
-  const href = isStaff(me) ? '/admin' : hasRole(me, 'INSTRUCTOR') ? '/instructor' : '/learning';
+  const href = usesAdmin(me) ? adminHome(me) : hasRole(me, 'INSTRUCTOR') ? '/instructor' : '/learning';
   return (
     <Link href={href} className="hidden items-center gap-1.5 text-[14px] font-semibold text-ink hover:text-jade sm:inline-flex">
       <LayoutDashboard className="size-4" aria-hidden /> Dashboard

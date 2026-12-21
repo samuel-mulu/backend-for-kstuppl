@@ -10,6 +10,7 @@ interface SystemStatus {
   environment: string;
   database: { status: string; latencyMs: number };
   email: { transport: string; configured: boolean };
+  sms: { transport: string; configured: boolean };
   storage: { driver: string; configured: boolean };
   payments: { provider: string; configured: boolean; webhookSecretConfigured: boolean; mode: string };
   youtube: { metadataApiConfigured: boolean };
@@ -55,6 +56,7 @@ export default function SystemPage() {
             }
           />
           <Check ok={s.email.configured} label="Email" detail={s.email.configured ? 'SMTP delivery is configured.' : `Transport is “${s.email.transport}”: ${s.email.transport === 'log' ? 'messages are written to the server log, not delivered' : 'messages are not delivered'}. Configure SMTP for verification, password reset and notifications.`} />
+          <Check ok={s.sms.configured} label="SMS (Geez SMS)" detail={s.sms.configured ? 'Messages are delivered through Geez SMS.' : `Transport is “${s.sms.transport}”: ${s.sms.transport === 'log' ? 'messages are written to the server log, not delivered' : 'messages are not sent'}. Set SMS_TRANSPORT=geez and GEEZSMS_TOKEN to send them.`} />
           <Check ok={s.storage.configured} label="File storage" detail={s.storage.configured ? 'Cloudflare R2 is configured.' : `Using the “${s.storage.driver}” driver (server disk). Configure R2 for production durability and backups.`} />
           <Check ok={s.youtube.metadataApiConfigured} label="YouTube metadata" detail={s.youtube.metadataApiConfigured ? 'Video titles and durations are read from the YouTube Data API.' : 'Optional. Without YOUTUBE_API_KEY, links are checked through oEmbed and durations are entered by instructors.'} />
         </ul>
