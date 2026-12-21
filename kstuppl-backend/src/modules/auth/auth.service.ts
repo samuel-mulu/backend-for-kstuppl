@@ -8,6 +8,9 @@ import { AppError, badRequest, conflict, invalidState } from '../../common/error
 import { burnPasswordCheck, hashPassword, randomToken, sha256, signAccessToken, verifyPassword } from '../../common/security.js';
 import { permissionsFor } from '../../common/permissions.js';
 import { sendEmail, templates } from '../../integrations/email.js';
+import { publish } from '../realtime/bus.js';
+import { welcomeSms } from '../sms/sms.service.js';
+import { createStudentRecord, linkStudentByEmail } from '../students/student-records.js';
 
 export interface ClientInfo {
   ip?: string;
@@ -26,7 +29,7 @@ const REFRESH_RACE_WINDOW_MS = 30_000;
 export async function getMe(userId: string) {
   const user = await db.user.findUniqueOrThrow({
     where: { id: userId },
-    include: { roles: { select: { role: true } }, learnerProfile: { select: { onboardedAt: true } }, instructorProfile: { select: { status: true } } },
+    include: { roles: { select: { role: true } }, learnerProfile: { select: { onboardedAt: true } }, instructorProfile: { select: { status: true } }, staffBranch: { select: { id: true, name: true } } },
   });
   const roles = user.roles.map((r) => r.role);
   return {
@@ -39,6 +42,8 @@ export async function getMe(userId: string) {
     emailVerified: Boolean(user.emailVerifiedAt),
     onboarded: Boolean(user.learnerProfile?.onboardedAt),
     instructorStatus: user.instructorProfile?.status ?? null,
+    /** The branch office work is limited to; null means every branch. */
+    staffBranch: roles.includes('SUPER_ADMIN') ? null : user.staffBranch,
     createdAt: user.createdAt,
   };
 }
@@ -81,11 +86,11 @@ export async function sendVerificationEmail(user: { id: string; name: string; em
   return sendEmail({ to: user.email, ...message });
 }
 
-export async function register(input: { name: string; email: string; password: string }, client: ClientInfo) {
+export async function register(input: { name: string; email: string; password: string; phone: string; branchId: string }, client: ClientInfo) {
   const existing = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
   if (existing) throw conflict('An account with this email already exists. Sign in or reset your password.');
   const passwordHash = await hashPassword(input.password);
-  const user = await db.$transaction(async (tx) => {
+  const { user, student } = await db.$transaction(async (tx) => {
     const created = await tx.user.create({
       data: {
         name: input.name,
@@ -97,9 +102,18 @@ export async function register(input: { name: string; email: string; password: s
       },
     });
     await audit({ actorId: created.id, action: 'auth.register', entityType: 'User', entityId: created.id, ipAddress: client.ip }, tx);
-    return created;
+    // When the office already registered this address, that record is linked once the email is
+    // confirmed (see verifyEmail), so nobody can claim another student's record.
+    const registered = await tx.student.findFirst({ where: { userId: null, email: { equals: input.email, mode: 'insensitive' } }, select: { id: true } });
+    const student = registered ? null : await createStudentRecord(tx, { userId: created.id, fullName: input.name, email: input.email, phone: input.phone, branchId: input.branchId, source: 'SELF' });
+    if (student) await audit({ actorId: created.id, action: 'student.self_register', entityType: 'Student', entityId: student.id, metadata: { studentNo: student.studentNo } }, tx);
+    return { user: created, student };
   });
   await sendVerificationEmail(user).catch((err: unknown) => logger.error({ err }, 'Verification email failed'));
+  if (student) {
+    publish({ topic: 'students', branchId: student.branchId });
+    await welcomeSms(student);
+  }
   const tokens = await issueSession(user.id, client);
   return { ...tokens, user: await getMe(user.id) };
 }
@@ -154,8 +168,15 @@ export async function logout(refreshToken: string) {
 export async function verifyEmail(token: string) {
   await db.$transaction(async (tx) => {
     const record = await consumeToken(token, 'EMAIL_VERIFICATION', tx);
-    await tx.user.update({ where: { id: record.userId }, data: { emailVerifiedAt: new Date() } });
+    await confirmEmail(tx, record.userId);
   });
+}
+
+/** Marks the address as proven and connects the office record registered with it, if there is one. */
+async function confirmEmail(tx: Tx, userId: string, data: { passwordHash?: string } = {}) {
+  const user = await tx.user.update({ where: { id: userId }, data: { ...data, emailVerifiedAt: new Date() } });
+  const student = await linkStudentByEmail(tx, user);
+  if (student) await audit({ actorId: userId, action: 'student.account_linked', entityType: 'Student', entityId: student.id }, tx);
 }
 
 export async function resendVerification(userId: string) {
@@ -177,7 +198,7 @@ async function setPasswordWithToken(token: string, purpose: TokenPurpose, newPas
   const passwordHash = await hashPassword(newPassword);
   return db.$transaction(async (tx) => {
     const record = await consumeToken(token, purpose, tx);
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash, emailVerifiedAt: new Date() } });
+    await confirmEmail(tx, record.userId, { passwordHash });
     await tx.session.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } });
     await audit({ actorId: record.userId, action: purpose === 'ACCOUNT_INVITE' ? 'auth.invite_accepted' : 'auth.password_reset', entityType: 'User', entityId: record.userId, ipAddress: client.ip }, tx);
     return record.userId;
@@ -218,8 +239,8 @@ export async function revokeSession(userId: string, familyId: string) {
   await db.session.updateMany({ where: { userId, familyId, revokedAt: null }, data: { revokedAt: new Date() } });
 }
 
-/** Creates a staff account (administrator or instructor) and returns a one-time password setup link. */
-export async function inviteAccount(actorId: string, input: { name: string; email: string; role: Extract<Role, 'ADMIN' | 'INSTRUCTOR'> }) {
+/** Creates a staff account (administrator, registrar or instructor) and returns a one-time password setup link. */
+export async function inviteAccount(actorId: string, input: { name: string; email: string; role: Extract<Role, 'ADMIN' | 'REGISTRAR' | 'INSTRUCTOR'>; branchId?: string | null }) {
   const existing = await db.user.findUnique({ where: { email: input.email } });
   if (existing) throw conflict('An account with this email already exists. Grant the role from the user record instead.');
   const { user, token } = await db.$transaction(async (tx) => {
@@ -229,12 +250,13 @@ export async function inviteAccount(actorId: string, input: { name: string; emai
         email: input.email,
         roles: { create: [{ role: 'STUDENT' }, { role: input.role, grantedById: actorId }] },
         learnerProfile: { create: {} },
+        staffBranchId: input.role === 'REGISTRAR' ? (input.branchId ?? null) : null,
         ...(input.role === 'INSTRUCTOR'
           ? { instructorProfile: { create: { headline: '', bio: '', expertise: '', status: 'APPROVED', reviewedById: actorId, reviewedAt: new Date() } } }
           : {}),
       },
     });
-    await audit({ actorId, action: 'user.invite', entityType: 'User', entityId: created.id, metadata: { role: input.role } }, tx);
+    await audit({ actorId, action: 'user.invite', entityType: 'User', entityId: created.id, metadata: { role: input.role, ...(input.branchId ? { branchId: input.branchId } : {}) } }, tx);
     return { user: created, token: await createToken(created.id, 'ACCOUNT_INVITE', tx) };
   });
   const inviteUrl = `${env.APP_ORIGIN}/accept-invite?token=${token}`;

@@ -17,6 +17,10 @@ export const SETTINGS = {
   'certificates.issuerName': { schema: z.string().trim().min(2).max(120), default: 'PERFECT HUB', public: true, label: 'Issuer printed on certificates' },
   'certificates.signatoryName': { schema: z.string().trim().max(120), default: '', public: false, label: 'Signatory name printed on certificates' },
   'certificates.signatoryTitle': { schema: z.string().trim().max(120), default: '', public: false, label: 'Signatory title printed on certificates' },
+  'office.name': { schema: z.string().trim().min(2).max(120), default: 'Perfect Technology Innovation Hub', public: false, label: 'Organisation name on receipts and SMS' },
+  'office.phone': { schema: z.string().trim().max(60), default: '', public: false, label: 'Office phone on receipts and SMS' },
+  'office.studentNumberPrefix': { schema: z.string().trim().regex(/^[A-Z0-9]{2,10}$/, 'Use 2 to 10 capital letters or digits'), default: 'PTIH', public: false, label: 'First part of new student numbers (PTIH-SH-000123)' },
+  'sms.autoReminders': { schema: z.boolean(), default: false, public: false, label: 'Send due-soon and overdue SMS reminders automatically every day' },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;

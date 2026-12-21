@@ -19,6 +19,7 @@ enum Role {
   ADMIN
   INSTRUCTOR
   STUDENT
+  REGISTRAR
 }
 
 enum UserStatus {
@@ -47,6 +48,8 @@ model User {
   emailVerifiedAt DateTime?  @db.Timestamptz(3)
   ageConfirmedAt  DateTime?  @db.Timestamptz(3)
   locale          String     @default("en")
+  /// Limits office work (students, payments, SMS) to one branch. Empty means every branch. Set with the REGISTRAR role.
+  staffBranchId   String?    @db.Uuid
   lastLoginAt     DateTime?  @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
@@ -76,6 +79,18 @@ model User {
   notifications       Notification[]
   auditLogs           AuditLog[]
   settingsUpdated     PlatformSetting[]
+  staffBranch         Branch?                  @relation("BranchStaff", fields: [staffBranchId], references: [id], onDelete: Restrict)
+  student             Student?                 @relation("StudentAccount")
+  studentsRegistered  Student[]                @relation("StudentRegistrar")
+  programsRegistered  ProgramRegistration[]    @relation("ProgramRegistrar")
+  paymentsReceived    StudentPayment[]         @relation("PaymentReceiver")
+  paymentsVoided      StudentPayment[]         @relation("PaymentVoider")
+  financeRecorded     FinanceEntry[]           @relation("FinanceRecorder")
+  financeVoided       FinanceEntry[]           @relation("FinanceVoider")
+  smsSent             SmsMessage[]             @relation("SmsSender")
+  smsTemplates        SmsTemplate[]
+
+  @@index([staffBranchId])
 }
 
 model UserRole {
@@ -210,6 +225,7 @@ model EducationLevel {
   courses    Course[]
   learners   LearnerProfile[]
   paths      LearningPath[]
+  students   Student[]
 
   @@unique([categoryId, name])
   @@index([categoryId, position])
@@ -319,6 +335,7 @@ model Course {
   certificates    Certificate[]
   reviews         Review[]
   announcements   Announcement[]
+  programs        TrainingProgram[]
 
   @@index([status, publishedAt])
   @@index([instructorId, status])
@@ -529,31 +546,32 @@ enum EnrollmentStatus {
 }
 
 model Enrollment {
-  id                    String           @id @default(uuid()) @db.Uuid
-  userId                String           @db.Uuid
-  courseId              String           @db.Uuid
+  id                    String                @id @default(uuid()) @db.Uuid
+  userId                String                @db.Uuid
+  courseId              String                @db.Uuid
   source                EnrollmentSource
-  status                EnrollmentStatus @default(ACTIVE)
-  orderId               String?          @db.Uuid
-  grantedById           String?          @db.Uuid
+  status                EnrollmentStatus      @default(ACTIVE)
+  orderId               String?               @db.Uuid
+  grantedById           String?               @db.Uuid
   revokedReason         String?
-  progressPercent       Int              @default(0)
-  completedLessons      Int              @default(0)
-  completedAt           DateTime?        @db.Timestamptz(3)
-  resumeLessonId        String?          @db.Uuid
-  resumePositionSeconds Int              @default(0)
-  lastAccessedAt        DateTime?        @db.Timestamptz(3)
-  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
-  user                  User             @relation("EnrollmentUser", fields: [userId], references: [id], onDelete: Restrict)
-  course                Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  order                 Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  grantedBy             User?            @relation("EnrollmentGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+  progressPercent       Int                   @default(0)
+  completedLessons      Int                   @default(0)
+  completedAt           DateTime?             @db.Timestamptz(3)
+  resumeLessonId        String?               @db.Uuid
+  resumePositionSeconds Int                   @default(0)
+  lastAccessedAt        DateTime?             @db.Timestamptz(3)
+  createdAt             DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime              @updatedAt @db.Timestamptz(3)
+  user                  User                  @relation("EnrollmentUser", fields: [userId], references: [id], onDelete: Restrict)
+  course                Course                @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  order                 Order?                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  grantedBy             User?                 @relation("EnrollmentGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
   lessonProgress        LessonProgress[]
   quizAttempts          QuizAttempt[]
   submissions           Submission[]
   certificate           Certificate?
   review                Review?
+  programRegistrations  ProgramRegistration[]
 
   @@unique([userId, courseId])
   @@index([courseId, status])
@@ -935,6 +953,353 @@ model ContactMessage {
   resolvedAt DateTime?     @db.Timestamptz(3)
 
   @@index([status, createdAt])
+}
+
+// ───────────────────────────── Office: branches & programs ─────────────────────────────
+
+model Branch {
+  id                String           @id @default(uuid()) @db.Uuid
+  name              String           @unique
+  /// Short code used inside student numbers, e.g. SH → PTIH-SH-000123.
+  code              String           @unique
+  phone             String?
+  address           String?
+  position          Int              @default(0)
+  isActive          Boolean          @default(true)
+  /// Last student number issued in this branch; incremented atomically when a student is saved.
+  lastStudentNumber Int              @default(0)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  staff             User[]           @relation("BranchStaff")
+  students          Student[]
+  payments          StudentPayment[]
+  financeEntries    FinanceEntry[]
+}
+
+/// A training programme students register for at the office, optionally backed by an online course.
+model TrainingProgram {
+  id                   String                @id @default(uuid()) @db.Uuid
+  name                 String                @unique
+  description          String                @default("")
+  registrationFeeMinor Int                   @default(0)
+  /// Price when paid in full or in installments.
+  feeMinor             Int                   @default(0)
+  monthlyFeeMinor      Int                   @default(0)
+  durationMonths       Int                   @default(1)
+  courseId             String?               @db.Uuid
+  /// Students may request this programme themselves.
+  selfRegistration     Boolean               @default(true)
+  isActive             Boolean               @default(true)
+  position             Int                   @default(0)
+  createdAt            DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @db.Timestamptz(3)
+  course               Course?               @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  registrations        ProgramRegistration[]
+
+  @@index([courseId])
+}
+
+// ───────────────────────────── Office: students ─────────────────────────────
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum LearningMode {
+  IN_PERSON
+  ONLINE
+  HYBRID
+}
+
+enum RecordSource {
+  SELF
+  STAFF
+  IMPORT
+}
+
+/// The office record of a student. A login (User) is optional so walk-in students can be registered.
+model Student {
+  id                String                @id @default(uuid()) @db.Uuid
+  studentNo         String                @unique
+  userId            String?               @unique @db.Uuid
+  fullName          String
+  /// International format without "+", e.g. 251911223344.
+  phone             String?
+  email             String?
+  gender            Gender?
+  dateOfBirth       DateTime?             @db.Date
+  nationality       String?
+  nationalId        String?
+  address           String?
+  branchId          String                @db.Uuid
+  educationLevelId  String?               @db.Uuid
+  educationNote     String?
+  emergencyName     String?
+  emergencyRelation String?
+  emergencyPhone    String?
+  learningMode      LearningMode?
+  hasExperience     Boolean?
+  experienceDetails String?
+  motivation        String?
+  notes             String?
+  source            RecordSource          @default(STAFF)
+  registeredById    String?               @db.Uuid
+  /// When the student accepted the training agreement.
+  agreedAt          DateTime?             @db.Timestamptz(3)
+  registeredAt      DateTime              @default(now()) @db.Timestamptz(3)
+  /// Identifier in the previous system, so an import can be repeated safely.
+  legacyId          String?               @unique
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+  user              User?                 @relation("StudentAccount", fields: [userId], references: [id], onDelete: Restrict)
+  branch            Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  educationLevel    EducationLevel?       @relation(fields: [educationLevelId], references: [id], onDelete: Restrict)
+  registeredBy      User?                 @relation("StudentRegistrar", fields: [registeredById], references: [id], onDelete: SetNull)
+  registrations     ProgramRegistration[]
+  payments          StudentPayment[]
+  smsMessages       SmsMessage[]
+
+  @@index([branchId, registeredAt])
+  @@index([registeredAt])
+  @@index([educationLevelId])
+  @@index([phone])
+  @@index([email])
+}
+
+enum StudyStatus {
+  PENDING
+  ACTIVE
+  ON_BREAK
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentPlan {
+  MONTHLY
+  FULL
+  INSTALLMENT
+}
+
+model ProgramRegistration {
+  id               String              @id @default(uuid()) @db.Uuid
+  studentId        String              @db.Uuid
+  programId        String              @db.Uuid
+  status           StudyStatus         @default(PENDING)
+  plan             PaymentPlan
+  /// Agreed programme fee for this student. Empty means the office has not set it yet.
+  totalFeeMinor    Int?
+  installmentCount Int                 @default(1)
+  startDate        DateTime            @db.Date
+  /// Maintained with every payment and fee change (see billing.ts).
+  paidMinor        Int                 @default(0)
+  balanceMinor     Int?
+  nextDueOn        DateTime?           @db.Date
+  /// Progress entered by staff; linked online courses report their own progress instead.
+  progressPercent  Int                 @default(0)
+  progressNote     String?
+  enrollmentId     String?             @db.Uuid
+  /// This registration opened the online course, so cancelling it closes the course again.
+  openedEnrollment Boolean             @default(false)
+  source           RecordSource        @default(STAFF)
+  registeredById   String?             @db.Uuid
+  completedAt      DateTime?           @db.Timestamptz(3)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @db.Timestamptz(3)
+  student          Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  program          TrainingProgram     @relation(fields: [programId], references: [id], onDelete: Restrict)
+  enrollment       Enrollment?         @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  registeredBy     User?               @relation("ProgramRegistrar", fields: [registeredById], references: [id], onDelete: SetNull)
+  breaks           RegistrationBreak[]
+  payments         StudentPayment[]
+
+  // A partial unique index (one open registration per student and programme) is created in SQL.
+  @@index([studentId])
+  @@index([programId, status])
+  @@index([status, nextDueOn])
+  @@index([nextDueOn])
+  @@index([enrollmentId])
+}
+
+/// A study break. Installments due during or after it move by its length.
+model RegistrationBreak {
+  id             String              @id @default(uuid()) @db.Uuid
+  registrationId String              @db.Uuid
+  startedOn      DateTime            @db.Date
+  endedOn        DateTime?           @db.Date
+  registration   ProgramRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@index([registrationId, startedOn])
+}
+
+// ───────────────────────────── Office: payments ─────────────────────────────
+
+enum PaymentPurpose {
+  /// Reduces the programme balance.
+  PROGRAM_FEE
+  REGISTRATION_FEE
+  OTHER
+}
+
+model PaymentType {
+  id        String           @id @default(uuid()) @db.Uuid
+  name      String           @unique
+  purpose   PaymentPurpose   @default(OTHER)
+  position  Int              @default(0)
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  payments  StudentPayment[]
+}
+
+model PaymentMethod {
+  id             String           @id @default(uuid()) @db.Uuid
+  name           String           @unique
+  position       Int              @default(0)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  payments       StudentPayment[]
+  financeEntries FinanceEntry[]
+}
+
+/// Money received at the office. Never edited or deleted: mistakes are voided and entered again.
+model StudentPayment {
+  id             String               @id @default(uuid()) @db.Uuid
+  receiptSeq     Int                  @unique @default(autoincrement())
+  studentId      String               @db.Uuid
+  registrationId String?              @db.Uuid
+  branchId       String               @db.Uuid
+  typeId         String               @db.Uuid
+  methodId       String               @db.Uuid
+  amountMinor    Int
+  paidOn         DateTime             @db.Date
+  /// Month the payment covers, YYYY-MM.
+  forMonth       String?              @db.VarChar(7)
+  reference      String?
+  notes          String?
+  receivedById   String?              @db.Uuid
+  /// Sent by the client so a repeated submission returns the first payment.
+  requestKey     String?              @unique @db.Uuid
+  legacyId       String?              @unique
+  voidedAt       DateTime?            @db.Timestamptz(3)
+  voidReason     String?
+  voidedById     String?              @db.Uuid
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  student        Student              @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  registration   ProgramRegistration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  branch         Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  type           PaymentType          @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  method         PaymentMethod        @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  receivedBy     User?                @relation("PaymentReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  voidedBy       User?                @relation("PaymentVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+  smsMessages    SmsMessage[]
+
+  @@index([studentId, paidOn])
+  @@index([registrationId])
+  @@index([branchId, paidOn])
+  @@index([paidOn])
+  @@index([typeId])
+  @@index([methodId])
+  @@index([receivedById])
+}
+
+// ───────────────────────────── Office: other income & expenses ─────────────────────────────
+
+enum FinanceKind {
+  INCOME
+  EXPENSE
+}
+
+model FinanceCategory {
+  id        String         @id @default(uuid()) @db.Uuid
+  kind      FinanceKind
+  name      String
+  position  Int            @default(0)
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  entries   FinanceEntry[]
+
+  @@unique([kind, name])
+}
+
+/// Income other than student payments and online orders, and every expense.
+model FinanceEntry {
+  id           String          @id @default(uuid()) @db.Uuid
+  kind         FinanceKind
+  categoryId   String          @db.Uuid
+  branchId     String?         @db.Uuid
+  methodId     String?         @db.Uuid
+  amountMinor  Int
+  occurredOn   DateTime        @db.Date
+  description  String
+  reference    String?
+  handledBy    String?
+  recordedById String?         @db.Uuid
+  voidedAt     DateTime?       @db.Timestamptz(3)
+  voidReason   String?
+  voidedById   String?         @db.Uuid
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  category     FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  branch       Branch?         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  method       PaymentMethod?  @relation(fields: [methodId], references: [id], onDelete: Restrict)
+  recordedBy   User?           @relation("FinanceRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  voidedBy     User?           @relation("FinanceVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  @@index([kind, occurredOn])
+  @@index([categoryId])
+  @@index([branchId, occurredOn])
+}
+
+// ───────────────────────────── Office: SMS ─────────────────────────────
+
+enum SmsKind {
+  WELCOME
+  PAYMENT
+  DUE_SOON
+  OVERDUE
+  ACCOUNT_LINK
+  MANUAL
+}
+
+enum SmsStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+}
+
+model SmsTemplate {
+  kind        SmsKind  @id
+  body        String
+  enabled     Boolean  @default(true)
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+/// Every text message, including failed ones. Secret links are never stored in `body`.
+model SmsMessage {
+  id        String          @id @default(uuid()) @db.Uuid
+  kind      SmsKind
+  phone     String
+  body      String
+  status    SmsStatus       @default(QUEUED)
+  error     String?
+  studentId String?         @db.Uuid
+  paymentId String?         @db.Uuid
+  sentById  String?         @db.Uuid
+  /// Prevents sending the same automatic message twice.
+  dedupeKey String?         @unique
+  attempts  Int             @default(0)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  sentAt    DateTime?       @db.Timestamptz(3)
+  student   Student?        @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  payment   StudentPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  sentBy    User?           @relation("SmsSender", fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([createdAt])
 }
 
 // ───────────────────────────── System ─────────────────────────────

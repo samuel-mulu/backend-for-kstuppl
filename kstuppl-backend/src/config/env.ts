@@ -43,6 +43,11 @@ const schema = z
     SMTP_USER: optional,
     SMTP_PASSWORD: optional,
     EMAIL_FROM: z.string().default('PERFECT KSTUPPL <no-reply@localhost>'),
+    /** Text messages. `log` prints them (development only); `geez` delivers through Geez SMS. */
+    SMS_TRANSPORT: z.preprocess((v) => v || undefined, z.enum(['geez', 'log', 'memory', 'disabled']).default('disabled')), // left empty on the server = off
+    GEEZSMS_TOKEN: optional,
+    GEEZSMS_SHORTCODE_ID: optional,
+    GEEZSMS_URL: z.string().url().default('https://api.geezsms.com/api/v1/sms/send'),
     STORAGE_DRIVER: z.enum(['r2', 'local', 'disabled']).default('local'),
     LOCAL_STORAGE_DIR: z.string().default('./storage'),
     /** Path prefix browsers use to reach this API through the web application's proxy. */
@@ -65,6 +70,8 @@ const schema = z
     if (env.NODE_ENV === 'production') {
       if (env.EMAIL_TRANSPORT === 'log' || env.EMAIL_TRANSPORT === 'memory')
         ctx.addIssue({ code: 'custom', path: ['EMAIL_TRANSPORT'], message: 'Use smtp or disabled in production' });
+      if (env.SMS_TRANSPORT === 'log' || env.SMS_TRANSPORT === 'memory')
+        ctx.addIssue({ code: 'custom', path: ['SMS_TRANSPORT'], message: 'Use geez or disabled in production' });
       if (env.STORAGE_DRIVER === 'local')
         ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'Use r2 or disabled in production' });
       if (!env.APP_ORIGIN.startsWith('https://'))
@@ -74,6 +81,8 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['GATEWAY_SECRET'], message: 'Use at least 32 random characters' });
     if (env.EMAIL_TRANSPORT === 'smtp' && !env.SMTP_HOST)
       ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'SMTP_HOST is required for smtp transport' });
+    if (env.SMS_TRANSPORT === 'geez' && !env.GEEZSMS_TOKEN)
+      ctx.addIssue({ code: 'custom', path: ['GEEZSMS_TOKEN'], message: 'GEEZSMS_TOKEN is required for geez transport' });
     if (env.STORAGE_DRIVER === 'r2') {
       for (const key of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] as const)
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required for r2 storage` });

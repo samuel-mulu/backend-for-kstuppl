@@ -95,6 +95,8 @@ const userSummary = {
   createdAt: true,
   roles: { select: { role: true } },
   instructorProfile: { select: { status: true } },
+  staffBranch: { select: { id: true, name: true } },
+  student: { select: { id: true, studentNo: true } },
   _count: { select: { enrollments: true, courses: true } },
 } satisfies Prisma.UserSelect;
 
@@ -144,14 +146,16 @@ export async function setStatus(actor: AuthUser, id: string, status: UserStatus,
   return getUser(id);
 }
 
-const PRIVILEGED: Role[] = ['ADMIN', 'SUPER_ADMIN'];
+/** Roles only a super administrator may give: the registrar handles money and personal records. */
+const PRIVILEGED: Role[] = ['ADMIN', 'SUPER_ADMIN', 'REGISTRAR'];
 
-export async function grantRole(actor: AuthUser, id: string, role: Role) {
+export async function grantRole(actor: AuthUser, id: string, role: Role, branchId?: string | null) {
   await assertRoleAuthority(actor, role);
   const target = await getUser(id);
   if (target.roles.includes(role)) return target;
   await db.$transaction(async (tx) => {
     await tx.userRole.create({ data: { userId: id, role, grantedById: actor.id } });
+    if (role === 'REGISTRAR') await tx.user.update({ where: { id }, data: { staffBranchId: branchId ?? null } });
     if (role === 'INSTRUCTOR') {
       await tx.instructorProfile.upsert({
         where: { userId: id },
@@ -159,7 +163,7 @@ export async function grantRole(actor: AuthUser, id: string, role: Role) {
         update: { status: 'APPROVED', reviewedById: actor.id, reviewedAt: new Date() },
       });
     }
-    await audit({ actorId: actor.id, action: 'role.grant', entityType: 'User', entityId: id, metadata: { role } }, tx);
+    await audit({ actorId: actor.id, action: 'role.grant', entityType: 'User', entityId: id, metadata: { role, ...(branchId ? { branchId } : {}) } }, tx);
   });
   await notify(id, { type: 'ROLE_GRANTED', title: `You now have the ${role.toLowerCase().replace('_', ' ')} role`, body: 'Sign out and back in if new areas do not appear immediately.', link: '/account' });
   return getUser(id);
@@ -174,8 +178,20 @@ export async function revokeRole(actor: AuthUser, id: string, role: Role) {
   if (target.roles.length === 1) throw invalidState('An account must keep at least one role');
   await db.$transaction(async (tx) => {
     await tx.userRole.delete({ where: { userId_role: { userId: id, role } } });
+    if (role === 'REGISTRAR') await tx.user.update({ where: { id }, data: { staffBranchId: null } });
     await audit({ actorId: actor.id, action: 'role.revoke', entityType: 'User', entityId: id, metadata: { role } }, tx);
   });
+  return getUser(id);
+}
+
+/** Limits a registrar to one branch, or lifts the limit with null. Applies from their next request. */
+export async function setStaffBranch(actor: AuthUser, id: string, branchId: string | null) {
+  await assertRoleAuthority(actor, 'REGISTRAR');
+  const target = await getUser(id);
+  if (!target.roles.includes('REGISTRAR')) throw invalidState('Only a registrar can be limited to a branch');
+  if (branchId && !(await db.branch.findUnique({ where: { id: branchId }, select: { id: true } }))) throw notFound('Branch');
+  await db.user.update({ where: { id }, data: { staffBranchId: branchId } });
+  await audit({ actorId: actor.id, action: 'user.branch', entityType: 'User', entityId: id, metadata: { branchId } });
   return getUser(id);
 }
 

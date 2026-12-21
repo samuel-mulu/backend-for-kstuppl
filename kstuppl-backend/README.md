@@ -1,6 +1,6 @@
 # PERFECT KSTUPPL — API
 
-Express 5, TypeScript, PostgreSQL and Prisma. The API serves every role (learner, instructor, administrator, super administrator) and enforces permissions and resource ownership itself. The web application's visibility rules are not part of security.
+Express 5, TypeScript, PostgreSQL and Prisma. The API serves every role (learner, instructor, registrar, administrator, super administrator) and enforces permissions and resource ownership itself. The web application's visibility rules are not part of security.
 
 ## Run locally
 
@@ -16,6 +16,8 @@ npm run dev                   # http://localhost:4000
 
 - Health: `GET /health` (process) and `GET /health/ready` (database included).
 - API reference: `http://localhost:4000/docs`, an OpenAPI document built from the route definitions. In production nginx does not expose it.
+- `npm run sms:reminders` sends the payment reminders due today. The API also does this every hour by itself.
+- `npm run import:legacy` previews or imports students and payments from the old system. See [`../docs/office-guide.md`](../docs/office-guide.md).
 - `npm run payments:reconcile` re-verifies pending Chapa payments. Production runs it every 15 minutes.
 
 **Database encoding.** The database must be UTF-8, because Amharic, Tigrinya and Afaan Oromoo text cannot be stored in WIN1252. `npm run db:up` creates `kstuppl` and `kstuppl_test` as UTF-8, and warns if an existing database is not. To fix an existing non-UTF-8 database:
@@ -43,12 +45,14 @@ Before every run the tests migrate and empty `kstuppl_test` (or `TEST_DATABASE_U
 ```
 src/config        environment validation (production refuses log/memory email, local storage, http origins), db, logger
 src/common        ApiRouter (Zod validation + OpenAPI), auth/RBAC middleware, errors, rate limits, audit
-src/integrations  Chapa (hosted checkout, verify, refunds, HMAC webhooks), R2 (S3 signing), YouTube, email
+src/integrations  Chapa (hosted checkout, verify, refunds, HMAC webhooks), R2 (S3 signing), YouTube, email, SMS (Geez SMS)
 src/modules       auth, users/people, taxonomy, courses (approval), curriculum, media, paths, learning (enrollment,
                   progress), assessments, assignments, commerce (orders, payments, refunds), certificates (PDF + QR,
                   public verification), engagement (reviews, announcements, notifications, messages), admin
-                  (overview, reports, settings, permissions, audit)
-src/jobs          payment reconciliation
+                  (overview, reports, settings, permissions, audit), office (branches, programs, payment types and
+                  methods), students (records, registrations, billing, import), student-payments (receipts, due list),
+                  sms (sending, templates, reminders), accounting (income, expenses, report), realtime (live updates)
+src/jobs          payment reconciliation, SMS reminders, import from the old system
 prisma            schema, committed migrations, idempotent seed
 ```
 
@@ -61,6 +65,7 @@ All responses use `{ data }` or `{ data, meta }`. Errors use `{ error: { code, m
 | Chapa payments | `CHAPA_SECRET_KEY`, `CHAPA_WEBHOOK_SECRET` | Checkout and refunds return 503. Nothing is simulated. |
 | Cloudflare R2 | `R2_*`, `STORAGE_DRIVER=r2` | Development uses local storage. Production refuses to start with local storage. |
 | Email | `SMTP_*`, `EMAIL_TRANSPORT=smtp` | Development prints messages to the log. Production needs SMTP, or an explicit `disabled`. |
+| Geez SMS | `SMS_TRANSPORT=geez`, `GEEZSMS_TOKEN`, `GEEZSMS_SHORTCODE_ID` (optional) | Development can print messages with `log`. With `disabled` nothing is sent and the history says so. |
 | YouTube Data API | `YOUTUBE_API_KEY` | Links are validated by format only. Titles and durations are not looked up. |
 
 Order state changes only after server-side verification with Chapa, never after a browser redirect alone. Webhooks are checked against their HMAC signature and deduplicated.

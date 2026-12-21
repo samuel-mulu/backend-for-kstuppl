@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { db } from '../../src/config/db.js';
 import { memoryOutbox } from '../../src/integrations/email.js';
-import { OWNER, api, bearer, login, register, tokenFrom } from '../helpers.js';
+import { OWNER, api, bearer, contact, login, register, tokenFrom } from '../helpers.js';
 
 afterAll(async () => {
   await db.$disconnect();
@@ -9,10 +9,19 @@ afterAll(async () => {
 
 describe('authentication and sessions', () => {
   it('rejects weak passwords, missing age confirmation and duplicate accounts', async () => {
-    expect((await api.post('/api/v1/auth/register').send({ name: 'A Person', email: 'weak@kstuppl.test', password: 'short', ageConfirmed: true })).status).toBe(400);
-    expect((await api.post('/api/v1/auth/register').send({ name: 'A Person', email: 'age@kstuppl.test', password: 'Long-enough-2026' })).status).toBe(400);
+    const details = await contact();
+    const send = (body: object) => api.post('/api/v1/auth/register').send({ name: 'A Person', password: 'Long-enough-2026', ageConfirmed: true, ...details, ...body });
+    const rejected = async (body: object, field: string) => {
+      const res = await send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.details.map((d: { path: string }) => d.path)).toEqual([field]);
+    };
+    await rejected({ email: 'weak@kstuppl.test', password: 'short' }, 'password');
+    await rejected({ email: 'age@kstuppl.test', ageConfirmed: undefined }, 'ageConfirmed');
+    await rejected({ email: 'phone@kstuppl.test', phone: '12345' }, 'phone');
+    await rejected({ email: 'branch@kstuppl.test', branchId: undefined }, 'branchId');
     await register('Dup Person', 'dup@kstuppl.test');
-    const dup = await api.post('/api/v1/auth/register').send({ name: 'Dup Person', email: 'DUP@kstuppl.test', password: 'Long-enough-2026', ageConfirmed: true });
+    const dup = await send({ email: 'DUP@kstuppl.test' });
     expect(dup.status).toBe(409);
   });
 

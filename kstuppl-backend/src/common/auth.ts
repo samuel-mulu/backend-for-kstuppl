@@ -11,6 +11,8 @@ export interface AuthUser {
   name: string;
   roles: Role[];
   emailVerified: boolean;
+  /** Office work is limited to this branch; null means every branch. */
+  staffBranchId: string | null;
   sessionFamilyId: string;
 }
 
@@ -41,6 +43,7 @@ export async function resolveUser(req: Request): Promise<AuthUser | null> {
     name: user.name,
     roles: user.roles.map((r) => r.role),
     emailVerified: Boolean(user.emailVerifiedAt),
+    staffBranchId: user.staffBranchId,
     sessionFamilyId: claims.sid,
   };
 }
@@ -62,4 +65,23 @@ export async function requirePermission(user: AuthUser, permission: Permission) 
 export async function can(user: AuthUser | null, permission: Permission) {
   if (!user) return false;
   return (await permissionsFor(user.roles)).includes(permission);
+}
+
+/** For data several office tasks need, such as choosing a student. */
+export async function requireAnyPermission(user: AuthUser, ...permissions: Permission[]) {
+  const granted = await permissionsFor(user.roles);
+  if (!permissions.some((p) => granted.includes(p))) throw forbidden();
+}
+
+/**
+ * The branch this member of staff is limited to, or null for every branch. Every query that returns
+ * or changes students, their payments or their messages must apply it.
+ */
+export const branchScope = (user: Pick<AuthUser, 'roles' | 'staffBranchId'>) => (user.roles.includes('SUPER_ADMIN') ? null : user.staffBranchId);
+
+/** Resolves the branch filter a caller asked for against the branch they are limited to. */
+export function scopedBranch(user: Pick<AuthUser, 'roles' | 'staffBranchId'>, requested?: string) {
+  const limit = branchScope(user);
+  if (limit && requested && requested !== limit) throw forbidden('You can only work with your own branch');
+  return limit ?? requested;
 }

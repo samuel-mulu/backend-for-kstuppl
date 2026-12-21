@@ -18,6 +18,7 @@ export default defineConfig({
       DATABASE_URL: testDatabaseUrl,
       JWT_ACCESS_SECRET: 'test-only-secret-that-is-long-enough-1234567890',
       EMAIL_TRANSPORT: 'memory',
+      SMS_TRANSPORT: 'memory',
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: './.test-storage',
       APP_ORIGIN: 'http://localhost:3000',

@@ -1,6 +1,7 @@
 /**
  * Administrative capabilities. SUPER_ADMIN always holds all of them. The ADMIN role holds the
- * subset stored in RolePermission, which a super administrator can change. Instructor and student
+ * subset stored in RolePermission, which a super administrator can change; so does REGISTRAR, limited
+ * to office work because that role can be restricted to one branch. Instructor and student
  * capabilities are ownership based and enforced inside each service.
  */
 export const PERMISSIONS = {
@@ -14,6 +15,13 @@ export const PERMISSIONS = {
   'certificates.manage': 'Revoke certificates',
   'communication.manage': 'Publish platform announcements, moderate reviews and handle contact messages',
   'reports.view': 'View platform analytics and reports',
+  'students.manage': 'Register students, edit their records, programs and progress, and create their logins',
+  'payments.record': 'Record student payments and print receipts',
+  'payments.void': 'Void a student payment entered by mistake',
+  'office.manage': 'Manage branches, training programs, payment types and payment methods',
+  'accounting.manage': 'Record other income and expenses and view the finance report',
+  'sms.send': 'Send text messages to students and view the SMS history',
+  'sms.manage': 'Edit and switch automatic SMS messages',
 } as const;
 
 export const SUPER_ADMIN_ONLY = {
@@ -26,3 +34,10 @@ export const SUPER_ADMIN_ONLY = {
 export type Permission = keyof typeof PERMISSIONS | keyof typeof SUPER_ADMIN_ONLY;
 export const ADMIN_ASSIGNABLE = Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[];
 export const DEFAULT_ADMIN_PERMISSIONS: (keyof typeof PERMISSIONS)[] = ADMIN_ASSIGNABLE.filter((p) => p !== 'finance.refund');
+
+/** Only permissions whose data is limited by branch may be given to the Registrar & Cashier role. */
+export const REGISTRAR_ASSIGNABLE: (keyof typeof PERMISSIONS)[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send'];
+export const DEFAULT_REGISTRAR_PERMISSIONS: (keyof typeof PERMISSIONS)[] = ['students.manage', 'payments.record', 'sms.send'];
+
+/** Anyone holding one of these works in the office and may choose from its lists. */
+export const OFFICE_PERMISSIONS: Permission[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send', 'sms.manage', 'office.manage', 'accounting.manage', 'finance.view', 'admins.manage'];

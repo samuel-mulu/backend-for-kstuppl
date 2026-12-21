@@ -63,3 +63,19 @@ export function humanCode(groups = 3, size = 4) {
   const chars = [...bytes].map((b) => alphabet[b % alphabet.length]);
   return Array.from({ length: groups }, (_, i) => chars.slice(i * size, (i + 1) * size).join('')).join('-');
 }
+
+export const LIVE_TICKET_SECONDS = 60;
+/** Another issuer than access tokens, so neither can ever be used in place of the other. */
+const LIVE_ISSUER = 'kstuppl-live';
+
+export const signLiveTicket = (userId: string, familyId: string) => jwt.sign({ sid: familyId }, env.accessSecret, { subject: userId, expiresIn: LIVE_TICKET_SECONDS, algorithm: 'HS256', issuer: LIVE_ISSUER });
+
+export function verifyLiveTicket(ticket: string): AccessClaims | null {
+  try {
+    const payload = jwt.verify(ticket, env.accessSecret, { algorithms: ['HS256'], issuer: LIVE_ISSUER });
+    if (typeof payload === 'string' || typeof payload.sub !== 'string' || typeof payload.sid !== 'string') return null;
+    return { sub: payload.sub, sid: payload.sid };
+  } catch {
+    return null;
+  }
+}

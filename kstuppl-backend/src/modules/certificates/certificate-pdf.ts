@@ -1,20 +1,6 @@
-import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-
-const require = createRequire(import.meta.url);
-function fontPath(file: string) {
-  try {
-    const p = require.resolve(`@fontsource/noto-sans-ethiopic/files/${file}`);
-    return existsSync(p) ? p : null;
-  } catch {
-    return null;
-  }
-}
-const ETHIOPIC_REGULAR = fontPath('noto-sans-ethiopic-ethiopic-400-normal.woff');
-const ETHIOPIC_BOLD = fontPath('noto-sans-ethiopic-ethiopic-700-normal.woff');
-const hasEthiopic = (s: string) => /[ሀ-᎟ⶀ-⷟꬀-꬯]/.test(s);
+import { pdfFonts } from '../../common/pdf-fonts.js';
 
 const C = { evergreen: '#103D35', jade: '#0B7165', gold: '#D5AE63', paper: '#F7F7F2', ink: '#17251F', muted: '#53635B', border: '#DDE5DF' };
 
@@ -36,9 +22,7 @@ export async function renderCertificatePdf(input: CertificatePdfInput): Promise<
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
-  if (ETHIOPIC_REGULAR) doc.registerFont('Ethiopic', ETHIOPIC_REGULAR);
-  if (ETHIOPIC_BOLD) doc.registerFont('EthiopicBold', ETHIOPIC_BOLD);
-  const font = (text: string, latin: string, bold = false) => (hasEthiopic(text) && ETHIOPIC_REGULAR ? (bold && ETHIOPIC_BOLD ? 'EthiopicBold' : 'Ethiopic') : latin);
+  const font = pdfFonts(doc);
 
   const W = doc.page.width;
   const H = doc.page.height;

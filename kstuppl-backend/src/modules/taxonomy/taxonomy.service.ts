@@ -15,7 +15,8 @@ export async function getTaxonomy(includeInactive = false) {
   const active = includeInactive ? {} : { isActive: true };
   const [categories, levels, subjects, languages, counts] = await Promise.all([
     db.category.findMany({ where: active, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
-    db.educationLevel.findMany({ where: active, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
+    // Levels without a category describe a student's own education (office forms), not courses.
+    db.educationLevel.findMany({ where: { ...active, categoryId: { not: null } }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
     db.subject.findMany({ where: active, orderBy: { name: 'asc' } }),
     db.language.findMany({ where: active, orderBy: { name: 'asc' } }),
     publishedCountsByCategory(),

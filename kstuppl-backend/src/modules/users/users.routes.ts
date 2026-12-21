@@ -25,7 +25,7 @@ const instructorSchema = z.object({
   expertise: z.string().trim().min(3).max(500),
   website: z.string().trim().url().max(300).nullable().optional(),
 });
-const role = z.enum(['SUPER_ADMIN', 'ADMIN', 'INSTRUCTOR', 'STUDENT']);
+const role = z.enum(['SUPER_ADMIN', 'ADMIN', 'REGISTRAR', 'INSTRUCTOR', 'STUDENT']);
 
 export const userRoutes = new ApiRouter('Account')
   .get('/me', { summary: 'Current account', auth: 'user' }, ({ user }) => getMe(user.id))
@@ -39,10 +39,11 @@ export const peopleRoutes = new ApiRouter('Administration: people')
   .get('/admin/users', { summary: 'Search accounts', auth: 'user', permission: 'users.manage', query: pageQuery.extend({ search: searchText, role: role.optional(), status: z.enum(['ACTIVE', 'SUSPENDED']).optional() }) }, ({ query }) => users.listUsers(query))
   .get('/admin/users/:id', { summary: 'Account details', auth: 'user', permission: 'users.manage', params: idParams }, ({ params }) => users.getUser(params.id))
   .patch('/admin/users/:id/status', { summary: 'Suspend or reactivate an account', auth: 'user', permission: 'users.manage', params: idParams, body: z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']), reason: z.string().trim().min(3).max(500) }) }, ({ user, params, body }) => users.setStatus(user, params.id, body.status, body.reason))
-  .post('/admin/users/:id/roles', { summary: 'Grant a role', auth: 'user', params: idParams, body: z.object({ role }), status: 200 }, ({ user, params, body }) => users.grantRole(user, params.id, body.role))
+  .post('/admin/users/:id/roles', { summary: 'Grant a role', auth: 'user', params: idParams, body: z.object({ role, branchId: uuid.nullable().optional() }), status: 200 }, ({ user, params, body }) => users.grantRole(user, params.id, body.role, body.branchId))
+  .put('/admin/users/:id/branch', { summary: 'Limit a registrar to one branch', auth: 'user', params: idParams, body: z.object({ branchId: uuid.nullable() }) }, ({ user, params, body }) => users.setStaffBranch(user, params.id, body.branchId))
   .delete('/admin/users/:id/roles/:role', { summary: 'Remove a role', auth: 'user', params: z.object({ id: uuid, role }), status: 200 }, ({ user, params }) => users.revokeRole(user, params.id, params.role))
-  .post('/admin/invitations', { summary: 'Create an administrator or instructor account with a setup link', auth: 'user', body: z.object({ name: z.string().trim().min(2).max(100), email, role: z.enum(['ADMIN', 'INSTRUCTOR']) }) }, async ({ user, body }) => {
-    if (!(await can(user, body.role === 'ADMIN' ? 'admins.manage' : 'users.manage'))) throw forbidden();
+  .post('/admin/invitations', { summary: 'Create an administrator, registrar or instructor account with a setup link', auth: 'user', body: z.object({ name: z.string().trim().min(2).max(100), email, role: z.enum(['ADMIN', 'REGISTRAR', 'INSTRUCTOR']), branchId: uuid.nullable().optional() }) }, async ({ user, body }) => {
+    if (!(await can(user, body.role === 'INSTRUCTOR' ? 'users.manage' : 'admins.manage'))) throw forbidden();
     return inviteAccount(user.id, body);
   })
   .get('/admin/instructor-applications', { summary: 'Instructor applications', auth: 'user', permission: 'users.manage', query: pageQuery.extend({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED']).optional() }) }, ({ query }) => users.listInstructorApplications(query))

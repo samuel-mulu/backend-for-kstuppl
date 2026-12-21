@@ -24,6 +24,12 @@ import { commerceRoutes } from './modules/commerce/commerce.routes.js';
 import { certificateRoutes } from './modules/certificates/certificates.routes.js';
 import { engagementRoutes } from './modules/engagement/engagement.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
+import { officeRoutes } from './modules/office/office.routes.js';
+import { studentRoutes } from './modules/students/students.routes.js';
+import { studentPaymentRoutes } from './modules/student-payments/student-payments.routes.js';
+import { smsRoutes } from './modules/sms/sms.routes.js';
+import { accountingRoutes } from './modules/accounting/accounting.routes.js';
+import { realtimeRoutes } from './modules/realtime/realtime.routes.js';
 
 export function createApp() {
   const app = express();
@@ -74,7 +80,7 @@ export function createApp() {
   app.use('/api/v1', apiLimiter, express.json({ limit: '1mb' }));
 
   const api = Router();
-  for (const routes of [authRoutes, userRoutes, peopleRoutes, taxonomyRoutes, courseRoutes, curriculumRoutes, mediaRoutes, pathRoutes, learningRoutes, assessmentRoutes, assignmentRoutes, commerceRoutes, certificateRoutes, engagementRoutes, adminRoutes]) {
+  for (const routes of [authRoutes, userRoutes, peopleRoutes, taxonomyRoutes, courseRoutes, curriculumRoutes, mediaRoutes, pathRoutes, learningRoutes, assessmentRoutes, assignmentRoutes, commerceRoutes, certificateRoutes, engagementRoutes, adminRoutes, officeRoutes, studentRoutes, studentPaymentRoutes, smsRoutes, accountingRoutes, realtimeRoutes]) {
     api.use(routes);
   }
   app.use('/api/v1', api);

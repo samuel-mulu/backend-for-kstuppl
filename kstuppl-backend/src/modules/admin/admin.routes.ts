@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { db } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { audit } from '../../common/audit.js';
+import { badRequest } from '../../common/errors.js';
 import { ApiRouter, Page, pageQuery, paging, searchText, uuid } from '../../common/http.js';
-import { ADMIN_ASSIGNABLE, PERMISSIONS, SUPER_ADMIN_ONLY, adminPermissions, invalidatePermissionCache } from '../../common/permissions.js';
+import { ADMIN_ASSIGNABLE, PERMISSIONS, REGISTRAR_ASSIGNABLE, SUPER_ADMIN_ONLY, invalidatePermissionCache, rolePermissions } from '../../common/permissions.js';
 import { storage } from '../../integrations/storage.js';
 import { allSettings, publicSettings, updateSettings } from '../settings/settings.service.js';
 import * as analytics from './analytics.service.js';
@@ -29,16 +30,19 @@ export const adminRoutes = new ApiRouter('Administration')
   .get('/admin/permissions', { summary: 'Administrator permission matrix', auth: 'user', permission: 'permissions.manage' }, async () => ({
     assignable: Object.entries(PERMISSIONS).map(([key, description]) => ({ key, description })),
     superAdminOnly: Object.entries(SUPER_ADMIN_ONLY).map(([key, description]) => ({ key, description })),
-    admin: [...(await adminPermissions())],
+    registrarAssignable: REGISTRAR_ASSIGNABLE,
+    admin: [...(await rolePermissions('ADMIN'))],
+    registrar: [...(await rolePermissions('REGISTRAR'))],
   }))
-  .put('/admin/permissions', { summary: 'Set administrator permissions', auth: 'user', permission: 'permissions.manage', body: z.object({ permissions: permissionList }) }, async ({ user, body }) => {
+  .put('/admin/permissions', { summary: 'Set the permissions of administrators or registrars', auth: 'user', permission: 'permissions.manage', body: z.object({ role: z.enum(['ADMIN', 'REGISTRAR']).default('ADMIN'), permissions: permissionList }) }, async ({ user, body }) => {
+    if (body.role === 'REGISTRAR' && body.permissions.some((p) => !(REGISTRAR_ASSIGNABLE as string[]).includes(p))) throw badRequest('The registrar role can only hold office permissions');
     await db.$transaction(async (tx) => {
-      await tx.rolePermission.deleteMany({ where: { role: 'ADMIN' } });
-      await tx.rolePermission.createMany({ data: [...new Set(body.permissions)].map((permission) => ({ role: 'ADMIN' as const, permission })) });
-      await audit({ actorId: user.id, action: 'permissions.update', entityType: 'RolePermission', entityId: 'ADMIN', metadata: { permissions: body.permissions } }, tx);
+      await tx.rolePermission.deleteMany({ where: { role: body.role } });
+      await tx.rolePermission.createMany({ data: [...new Set(body.permissions)].map((permission) => ({ role: body.role, permission })) });
+      await audit({ actorId: user.id, action: 'permissions.update', entityType: 'RolePermission', entityId: body.role, metadata: { permissions: body.permissions } }, tx);
     });
     invalidatePermissionCache();
-    return { admin: [...(await adminPermissions())] };
+    return { admin: [...(await rolePermissions('ADMIN'))], registrar: [...(await rolePermissions('REGISTRAR'))] };
   })
   .get('/admin/audit-logs', { summary: 'Audit log', auth: 'user', permission: 'audit.view', query: pageQuery.extend({ action: searchText, entityType: searchText, actorId: uuid.optional() }) }, async ({ query }) => {
     const where = {
@@ -58,6 +62,7 @@ export const adminRoutes = new ApiRouter('Administration')
       email: { transport: env.EMAIL_TRANSPORT, configured: env.EMAIL_TRANSPORT === 'smtp' },
       storage: { driver: storage.name, configured: storage.name === 'r2' },
       payments: { provider: 'Chapa', configured: env.paymentsConfigured, webhookSecretConfigured: Boolean(env.CHAPA_WEBHOOK_SECRET), mode: env.CHAPA_SECRET_KEY?.startsWith('CHASECK_TEST') ? 'test' : env.CHAPA_SECRET_KEY ? 'live' : 'not configured' },
+      sms: { transport: env.SMS_TRANSPORT, configured: env.SMS_TRANSPORT === 'geez' },
       youtube: { metadataApiConfigured: Boolean(env.YOUTUBE_API_KEY) },
       sessions: { active: await db.session.count({ where: { revokedAt: null, replacedAt: null, expiresAt: { gt: new Date() } } }) },
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,

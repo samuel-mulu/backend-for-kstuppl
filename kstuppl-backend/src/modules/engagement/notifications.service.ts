@@ -3,6 +3,7 @@ import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { Page, paging } from '../../common/http.js';
 import { sendEmail, templates } from '../../integrations/email.js';
+import { publish } from '../realtime/bus.js';
 
 export interface NotificationInput {
   type: string;
@@ -18,6 +19,7 @@ export interface NotificationInput {
 export async function notify(userId: string, input: NotificationInput) {
   try {
     await db.notification.create({ data: { userId, type: input.type, title: input.title, body: input.body ?? '', link: input.link } });
+    publish({ topic: 'notifications', userId });
     if (input.email) {
       const user = await db.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
       // Not awaited: the request that triggered the notification should not wait on the mail server.
@@ -38,6 +40,7 @@ export async function notifyMany(userIds: string[], input: Omit<NotificationInpu
     for (let i = 0; i < userIds.length; i += 1000) {
       await db.notification.createMany({ data: userIds.slice(i, i + 1000).map((userId) => ({ userId, type: input.type, title: input.title, body: input.body ?? '', link: input.link })) });
     }
+    publish(...userIds.map((userId) => ({ topic: 'notifications' as const, userId })));
   } catch (err) {
     logger.error({ err, type: input.type }, 'Bulk notification failed');
   }

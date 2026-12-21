@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { uuid } from '../../common/http.js';
+import { phoneSchema } from '../../common/phone.js';
 
 const COMMON = new Set(['password1234', '1234567890', 'qwertyuiop', 'password123', 'iloveyou12', '12345678910', 'abcdefghij']);
 
@@ -14,6 +16,8 @@ export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name').max(100),
   email,
   password,
+  phone: phoneSchema,
+  branchId: uuid,
   ageConfirmed: z.literal(true, { errorMap: () => ({ message: 'You must confirm the age requirement' }) }),
 });
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
