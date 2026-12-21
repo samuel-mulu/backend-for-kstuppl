@@ -64,6 +64,14 @@ services:
       - key: EMAIL_FROM
         sync: false
 
+      # SMS to students. SMS_TRANSPORT: type `geez` to send, or `disabled` (also when left empty).
+      - key: SMS_TRANSPORT
+        sync: false
+      - key: GEEZSMS_TOKEN
+        sync: false
+      - key: GEEZSMS_SHORTCODE_ID
+        sync: false
+
       # Files: Render's disk is wiped on every deploy, so uploads live in Cloudflare R2.
       - key: STORAGE_DRIVER
         value: r2

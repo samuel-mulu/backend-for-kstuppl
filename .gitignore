@@ -1,0 +1,6 @@
+# The old system: kept here for reference only. It contains an SMS key, so never publish it.
+/e-learning/
+
+# Exports from the old system hold personal data.
+*.report.txt
+/export*.json

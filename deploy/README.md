@@ -6,12 +6,12 @@ This stack runs on a single Linux host with Docker Engine and the Compose plugin
 |---|---|---|
 | `nginx` | TLS termination; the only service that publishes ports (80, 443) | yes |
 | `web` | Next.js application, including the `/api/backend/*` gateway that browsers use | through nginx |
-| `api` | Express API | only `/api/v1/payments/chapa/*` and `/status`, through nginx |
+| `api` | Express API | only `/api/v1/payments/chapa/*`, `/live/` and `/status`, through nginx |
 | `scheduler` | re-verifies pending Chapa payments every 15 minutes | no |
 | `postgres` | PostgreSQL 16 (UTF-8), data in the `postgres_data` volume | no |
 | `migrate` | one-off container: `prisma migrate deploy`, then the idempotent seed | no |
 
-Browsers never call the API directly, and nothing outside the stack can reach the database. Uploaded files go to Cloudflare R2, not to the host.
+Browsers read and change data only through the gateway. Their one direct connection to the API is `/live/`, which only announces that something changed. Nothing outside the stack can reach the database. Uploaded files go to Cloudflare R2, not to the host.
 
 > Nothing in this directory has been run against a live server yet. Docker was not available on the machine where it was written. CI builds the images and validates the compose file. Do a full rehearsal on a staging host before the first production release.
 
@@ -23,6 +23,7 @@ Browsers never call the API directly, and nothing outside the stack can reach th
   - **SMTP**: a transactional email provider.
   - **Cloudflare R2**: a bucket, plus an API token that has read/write access to it.
   - **Chapa**: a secret key and a webhook secret. Without them checkout stays closed. Payments are never simulated.
+  - **Geez SMS** (optional): a token, with `SMS_TRANSPORT=geez`. Without it no SMS is sent. See [`docs/office-guide.md`](../docs/office-guide.md).
   - **YouTube Data API key** (optional): lets the API look up video titles and durations.
 
 ## 2. First deployment
@@ -112,7 +113,7 @@ Every administrative action, including payments, refunds, role changes, course d
 ## 6. Security notes
 
 - `.env` holds every secret. Keep it `chmod 600`, and never commit or paste it.
-- nginx returns 404 for every API path except the two Chapa paths and `/status`. The OpenAPI docs (`/docs`) are not served publicly.
+- nginx returns 404 for every API path except the two Chapa paths, `/live/` and `/status`. The OpenAPI docs (`/docs`) are not served publicly.
 - The API trusts `X-Forwarded-For` only from private addresses (`TRUST_PROXY=uniquelocal`), and only nginx can reach it.
 - In production the API refuses to start with log or memory email, local file storage, or an `http://` application origin.
 - Child-directed services stay disabled until guardian consent, privacy and safeguarding requirements are met (see the root README).

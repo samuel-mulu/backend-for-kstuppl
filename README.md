@@ -49,6 +49,7 @@ Courses can belong to multiple categories. Support flexible, sequential and asse
 | Guest | Browse public catalog, pricing and course details; no persisted role |
 | STUDENT | Profile, enroll, purchase, learn, submit assessments, review, certificates |
 | INSTRUCTOR | Own courses, curriculum, resources, assessments, grading, feedback, analytics |
+| REGISTRAR | Office work: register students, record payments, send SMS; can be limited to one branch |
 | ADMIN | Taxonomy, users, course approvals, enrollments, authorized finance and reports |
 | SUPER_ADMIN | Administrators, permissions, settings, security, audit and governance |
 
@@ -65,7 +66,7 @@ Backend: Node.js LTS (target 24, verify compatibility), Express 5, strict TypeSc
 
 Frontend: Next.js App Router, React, strict TypeScript, Tailwind CSS, customized shadcn/ui, Lucide, TanStack Query, React Hook Form, Zod, next-intl, Recharts and Playwright. Existing frontend uses plain CSS; migrate deliberately rather than adding conflicting design systems.
 
-Infrastructure: Docker Compose, Nginx, Ubuntu VPS, Cloudflare DNS/TLS, R2, GitHub Actions. YouTube IFrame API for video now and long term. No custom video streaming, Redis, microservices, Kubernetes or WebSockets initially. Add infrastructure only for demonstrated needs.
+Infrastructure: Docker Compose, Nginx, Ubuntu VPS, Cloudflare DNS/TLS, R2, GitHub Actions. YouTube IFrame API for video now and long term. No custom video streaming, Redis, microservices or Kubernetes initially. Socket.IO is used only to tell open pages that a list changed. Add infrastructure only for demonstrated needs.
 
 ```text
 perfect-kstuppl/
@@ -92,6 +93,8 @@ npx prisma generate && npm run db:deploy && npm run seed && npm run dev   # http
 cp .env.example .env.local   # BACKEND_URL=http://127.0.0.1:4000/api/v1, COOKIE_SECURE=false
 npm install && npm run dev   # http://localhost:3000
 ```
+
+The office part (students, branches, programs, payments, SMS, income and expenses) is explained in [`docs/office-guide.md`](docs/office-guide.md), including how to import the old students.
 
 To see the whole journey with production-like content (8 instructors, 18 courses across all 9 education levels, about 40 learners at every stage, orders, reviews, certificates and learning paths), run `npm run seed:demo` in `kstuppl-backend` and follow [`docs/end-to-end-walkthrough.md`](docs/end-to-end-walkthrough.md). It also covers what each outside service needs before going live.
 

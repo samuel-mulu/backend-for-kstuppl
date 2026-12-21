@@ -4,7 +4,8 @@
 #   ./scripts/deploy.sh                  # backup → build → migrate → start
 #
 # Only nginx publishes ports. The API is reachable from the internet solely for Chapa's
-# callback and webhook; browsers talk to it through the web application's gateway.
+# callback and webhook, and for live updates (/live); browsers read and change data only through
+# the web application's gateway.
 name: kstuppl
 
 x-logging: &logging
@@ -69,7 +70,7 @@ services:
 
   web:
     image: kstuppl-web:${IMAGE_TAG}
-    build: { context: ../kstuppl-frontend }
+    build: { context: ../kstuppl-frontend, args: { LIVE_URL: 'https://${DOMAIN}' } }
     restart: unless-stopped
     environment:
       BACKEND_URL: http://api:4000/api/v1
