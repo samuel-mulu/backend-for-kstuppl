@@ -4,10 +4,11 @@ import { logger } from '../../config/logger.js';
 import { audit } from '../../common/audit.js';
 import { branchScope, type AuthUser } from '../../common/auth.js';
 import { addDays, startOfOfficeDay } from '../../common/dates.js';
-import { badRequest, invalidState, notFound, unavailable } from '../../common/errors.js';
+import { AppError, badRequest, invalidState, notFound, unavailable } from '../../common/errors.js';
 import { Page, paging } from '../../common/http.js';
-import { canReceiveSms } from '../../common/phone.js';
-import { deliverSms, smsEnabled } from '../../integrations/sms.js';
+import { canReceiveSms, normalizePhone } from '../../common/phone.js';
+import { deliverSms, geezCredit, smsEnabled } from '../../integrations/sms.js';
+import { env } from '../../config/env.js';
 import { publish } from '../realtime/bus.js';
 import { getSetting } from '../settings/settings.service.js';
 import { studentWhere, type StudentFilters } from '../students/student-query.js';
@@ -236,6 +237,29 @@ export async function smsStatus(user: AuthUser) {
   const groups = await db.smsMessage.groupBy({ by: ['status'], where: smsWhere(user, {}), _count: { _all: true } });
   const count = (...s: SmsStatus[]) => groups.filter((g) => s.includes(g.status)).reduce((n, g) => n + g._count._all, 0);
   return { enabled: smsEnabled(), autoReminders: await getSetting('sms.autoReminders'), sent: count('SENT'), waiting: count('QUEUED', 'SENDING'), failed: count('FAILED'), placeholders: SMS_PLACEHOLDERS.MANUAL };
+}
+
+// ─── Connection ───
+
+let creditCache: { at: number; value: Awaited<ReturnType<typeof geezCredit>> } | undefined;
+
+/** How SMS is set up on the server and the credit left (asked from Geez SMS at most every 5 minutes). */
+export async function smsConnection(fresh = false) {
+  if (!creditCache || fresh || Date.now() - creditCache.at > 5 * 60_000) creditCache = { at: Date.now(), value: await geezCredit() };
+  return { transport: env.SMS_TRANSPORT, enabled: smsEnabled(), shortcode: Boolean(env.GEEZSMS_SHORTCODE_ID), ...creditCache.value, checkedAt: new Date(creditCache.at) };
+}
+
+/** Sends one message to any phone to check the set-up. It is not kept in any student's history. */
+export async function sendTestSms(user: AuthUser, phoneInput: string) {
+  const phone = normalizePhone(phoneInput);
+  if (!phone) throw badRequest('Enter a valid phone number', [{ path: 'phone', message: 'For example 0911 234 567' }]);
+  if (!smsEnabled()) throw unavailable('SMS is switched off on the server. Set SMS_TRANSPORT to geez and add GEEZSMS_TOKEN.');
+  const { office } = await officeValues();
+  const result = await deliverSms(phone, `Test message from ${office}. SMS is working.`);
+  await audit({ actorId: user.id, action: 'sms.test', entityType: 'Sms', metadata: { phone, ok: result.ok, ...(result.error ? { error: result.error } : {}) } });
+  if (!result.ok) throw new AppError(502, 'INTEGRATION_FAILED', `The test SMS was not sent: ${result.error ?? 'unknown reason'}`);
+  creditCache = undefined;
+  return { sent: true, phone, transport: env.SMS_TRANSPORT };
 }
 
 export async function retrySms(user: AuthUser, id: string) {

@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { db, lockKey } from '../../config/db.js';
+import { db, lockKey, type Tx } from '../../config/db.js';
 import { audit } from '../../common/audit.js';
 import { branchScope, scopedBranch, type AuthUser } from '../../common/auth.js';
 import { addDays, dateSchema, daysBetween, monthSchema, toDate, toIso, today } from '../../common/dates.js';
@@ -34,72 +34,101 @@ export interface PaymentInput {
 }
 
 export async function recordPayment(user: AuthUser, input: PaymentInput) {
-  const result = await db.$transaction(async (tx) => {
-    // The same form sent twice waits here and is answered with the payment it already made.
-    await lockKey(tx, 'payment-form', input.requestKey);
-    const before = await tx.studentPayment.findUnique({ where: { requestKey: input.requestKey }, select: { id: true, studentId: true, receivedById: true } });
-    if (before) {
-      if (before.studentId !== input.studentId || before.receivedById !== user.id) throw conflict('This payment form was already used. Open it again.');
-      return { repeated: before.id };
-    }
-    const limit = branchScope(user);
-    const [student, type, method] = await Promise.all([
-      tx.student.findUnique({ where: { id: input.studentId }, select: { id: true, branchId: true, userId: true } }),
-      tx.paymentType.findUnique({ where: { id: input.typeId } }),
-      tx.paymentMethod.findUnique({ where: { id: input.methodId } }),
-    ]);
-    if (!student || (limit && student.branchId !== limit)) throw notFound('Student');
-    if (!type?.isActive) throw badRequest('Choose a payment type from the list', [{ path: 'typeId', message: 'Choose a payment type' }]);
-    if (!method?.isActive) throw badRequest('Choose a payment method from the list', [{ path: 'methodId', message: 'Choose a payment method' }]);
+  const result = await db.$transaction((tx) => writePayment(tx, user, input));
+  if ('repeated' in result) return getPayment(user, result.repeated);
+  await afterPayment(result);
+  return getPayment(user, result.created.id);
+}
 
-    if (type.purpose === 'PROGRAM_FEE' && !input.registrationId) throw badRequest('Choose the program this payment is for', [{ path: 'registrationId', message: 'Choose a program' }]);
-    if (input.registrationId) {
-      await lockRegistration(tx, input.registrationId);
-      const registration = await tx.programRegistration.findUnique({ where: { id: input.registrationId } });
-      if (!registration || registration.studentId !== student.id) throw notFound('Registration');
-      if (registration.status === 'CANCELLED') throw invalidState('This registration is cancelled and cannot receive payments');
-      if (type.purpose === 'PROGRAM_FEE' && registration.balanceMinor !== null && input.amountMinor > registration.balanceMinor) {
-        throw badRequest(registration.balanceMinor === 0 ? 'This program is already fully paid' : `Only ${birr(registration.balanceMinor)} ETB is still owed for this program`, [{ path: 'amountMinor', message: 'More than the remaining balance' }]);
-      }
+type Written = Awaited<ReturnType<typeof insertPayment>>;
+
+/**
+ * Records one payment inside the caller's transaction. `receiver` is the staff member at the desk, or
+ * null for money that already arrived online: that money is recorded even when the balance changed
+ * in the meantime or the type or method was switched off, because it was really received.
+ */
+export async function writePayment(tx: Tx, receiver: AuthUser | null, input: PaymentInput): Promise<Written | { repeated: string }> {
+  // The same form sent twice waits here and is answered with the payment it already made.
+  await lockKey(tx, 'payment-form', input.requestKey);
+  const before = await tx.studentPayment.findUnique({ where: { requestKey: input.requestKey }, select: { id: true, studentId: true, receivedById: true } });
+  if (before) {
+    if (before.studentId !== input.studentId || before.receivedById !== (receiver?.id ?? null)) throw conflict('This payment form was already used. Open it again.');
+    return { repeated: before.id };
+  }
+  return insertPayment(tx, receiver, input);
+}
+
+async function insertPayment(tx: Tx, receiver: AuthUser | null, input: PaymentInput) {
+  const online = !receiver;
+  const limit = receiver ? branchScope(receiver) : null;
+  const [student, type, method] = await Promise.all([
+    tx.student.findUnique({ where: { id: input.studentId }, select: { id: true, branchId: true, userId: true } }),
+    tx.paymentType.findUnique({ where: { id: input.typeId } }),
+    tx.paymentMethod.findUnique({ where: { id: input.methodId } }),
+  ]);
+  if (!student || (limit && student.branchId !== limit)) throw notFound('Student');
+  if (!type || (!type.isActive && !online)) throw badRequest('Choose a payment type from the list', [{ path: 'typeId', message: 'Choose a payment type' }]);
+  if (!method || (!method.isActive && !online)) throw badRequest('Choose a payment method from the list', [{ path: 'methodId', message: 'Choose a payment method' }]);
+
+  if (type.purpose === 'PROGRAM_FEE' && !input.registrationId) throw badRequest('Choose the program this payment is for', [{ path: 'registrationId', message: 'Choose a program' }]);
+  if (input.registrationId) {
+    await lockRegistration(tx, input.registrationId);
+    const registration = await tx.programRegistration.findUnique({ where: { id: input.registrationId } });
+    if (!registration || registration.studentId !== student.id) throw notFound('Registration');
+    if (registration.status === 'CANCELLED' && !online) throw invalidState('This registration is cancelled and cannot receive payments');
+    if (type.purpose === 'PROGRAM_FEE' && !online && registration.balanceMinor !== null && input.amountMinor > registration.balanceMinor) {
+      throw badRequest(registration.balanceMinor === 0 ? 'This program is already fully paid' : `Only ${birr(registration.balanceMinor)} ETB is still owed for this program`, [{ path: 'amountMinor', message: 'More than the remaining balance' }]);
     }
-    const created = await tx.studentPayment.create({
-      data: {
-        studentId: student.id,
-        registrationId: input.registrationId ?? null,
-        branchId: student.branchId,
-        typeId: type.id,
-        methodId: method.id,
-        amountMinor: input.amountMinor,
-        paidOn: toDate(input.paidOn),
-        forMonth: input.forMonth ?? null,
-        reference: input.reference ?? null,
-        notes: input.notes ?? null,
-        receivedById: user.id,
-        requestKey: input.requestKey,
-      },
-    });
-    let activated = false;
-    let program: string | undefined;
-    let balance: number | null = null;
-    if (created.registrationId) {
-      const registration = await tx.programRegistration.findUniqueOrThrow({ where: { id: created.registrationId }, include: { program: { select: { name: true } } } });
-      program = registration.program.name;
-      // The first payment approves a waiting registration.
-      activated = registration.status === 'PENDING' && type.purpose !== 'OTHER';
-      balance = (activated ? await activate(tx, registration, user.id) : await refreshBilling(tx, registration.id)).balanceMinor;
-    }
-    await audit({ actorId: user.id, action: 'student.payment', entityType: 'Student', entityId: student.id, metadata: { receipt: receiptNo(created.receiptSeq), amountMinor: created.amountMinor, type: type.name, method: method.name, ...(program ? { program } : {}), ...(activated ? { activated } : {}) } }, tx);
-    return { created, student, type, program, balance };
+  }
+  const created = await tx.studentPayment.create({
+    data: {
+      studentId: student.id,
+      registrationId: input.registrationId ?? null,
+      branchId: student.branchId,
+      typeId: type.id,
+      methodId: method.id,
+      amountMinor: input.amountMinor,
+      paidOn: toDate(input.paidOn),
+      forMonth: input.forMonth ?? null,
+      reference: input.reference ?? null,
+      notes: input.notes ?? null,
+      receivedById: receiver?.id ?? null,
+      requestKey: input.requestKey,
+    },
   });
-  if ('repeated' in result) return getPayment(user, result.repeated!);
+  let activated = false;
+  let program: string | undefined;
+  let balance: number | null = null;
+  if (created.registrationId) {
+    const registration = await tx.programRegistration.findUniqueOrThrow({ where: { id: created.registrationId }, include: { program: { select: { name: true } } } });
+    program = registration.program.name;
+    // The first payment approves a waiting registration.
+    activated = registration.status === 'PENDING' && type.purpose !== 'OTHER';
+    balance = (activated ? await activate(tx, registration, receiver?.id ?? null) : await refreshBilling(tx, registration.id)).balanceMinor;
+  }
+  await audit({ actorId: receiver?.id ?? null, action: 'student.payment', entityType: 'Student', entityId: student.id, metadata: { receipt: receiptNo(created.receiptSeq), amountMinor: created.amountMinor, type: type.name, method: method.name, ...(program ? { program } : {}), ...(activated ? { activated } : {}), ...(online ? { online } : {}) } }, tx);
+  return { created, student, type, program, balance };
+}
 
-  const { created, student, type, program, balance } = result;
+/** Live updates, the student's notification and the receipt SMS. Run after the payment's transaction committed. */
+export async function afterPayment({ created, student, type, program, balance }: Written) {
   const receipt = receiptNo(created.receiptSeq);
   publish({ topic: 'payments', branchId: created.branchId }, { topic: 'students', branchId: created.branchId }, { topic: 'finance', branchId: created.branchId });
   if (student.userId) await notify(student.userId, { type: 'PAYMENT', title: `We received your payment of ${birr(created.amountMinor)} ETB`, body: `Receipt ${receipt}${program ? ` for ${program}` : ''}.`, link: '/learning/programs' });
   await autoSms('PAYMENT', student.id, `payment:${created.id}`, { amount: birr(created.amountMinor), type: type.name, program: program ?? '', receipt, date: toIso(created.paidOn), balance: birr(balance ?? (await openBalance(student.id))) }, created.id);
-  return getPayment(user, created.id);
 }
+
+/** Money paid online for a programme: recorded as a receipt of the student's branch, method "Chapa". */
+export async function writeOnlineFee(tx: Tx, input: { registrationId: string; amountMinor: number; requestKey: string; reference: string }) {
+  const registration = await tx.programRegistration.findUniqueOrThrow({ where: { id: input.registrationId }, select: { studentId: true } });
+  const type =
+    (await tx.paymentType.findFirst({ where: { purpose: 'PROGRAM_FEE' }, orderBy: [{ isActive: 'desc' }, { position: 'asc' }] })) ??
+    (await tx.paymentType.create({ data: { name: 'Program fee', purpose: 'PROGRAM_FEE' } }));
+  const method = await tx.paymentMethod.upsert({ where: { name: ONLINE_METHOD }, update: {}, create: { name: ONLINE_METHOD, position: 90 } });
+  return writePayment(tx, null, { studentId: registration.studentId, registrationId: input.registrationId, typeId: type.id, methodId: method.id, amountMinor: input.amountMinor, paidOn: today(), reference: input.reference, requestKey: input.requestKey });
+}
+
+export const ONLINE_METHOD = 'Chapa';
 
 async function openBalance(studentId: string) {
   const sum = await db.programRegistration.aggregate({ where: { studentId, status: { not: 'CANCELLED' } }, _sum: { balanceMinor: true } });
@@ -152,6 +181,7 @@ const paymentSelect = {
   voidedAt: true,
   voidReason: true,
   createdAt: true,
+  legacyId: true,
   student: { select: { id: true, studentNo: true, fullName: true, phone: true, educationLevel: { select: { name: true } } } },
   registration: { select: { id: true, program: { select: { name: true } } } },
   branch: { select: { id: true, name: true } },
@@ -162,8 +192,10 @@ const paymentSelect = {
 } satisfies Prisma.StudentPaymentSelect;
 type PaymentRow = Prisma.StudentPaymentGetPayload<{ select: typeof paymentSelect }>;
 
-const shape = ({ receiptSeq, registration, ...p }: PaymentRow) => ({
+const shape = ({ receiptSeq, registration, legacyId, ...p }: PaymentRow) => ({
   ...p,
+  /** Who took the money: a staff member, the online checkout, or the previous system (imported). */
+  receivedByLabel: p.receivedBy?.name ?? (legacyId ? 'Old system' : 'Online (Chapa)'),
   receiptNo: receiptNo(receiptSeq),
   paidOn: toIso(p.paidOn),
   program: registration?.program.name ?? null,
@@ -241,7 +273,7 @@ export async function exportPayments(user: AuthUser, f: PaymentFilters) {
     'Amount (ETB)': (p.amountMinor / 100).toFixed(2),
     Date: p.paidOn,
     Reference: p.reference,
-    'Received by': p.receivedBy?.name,
+    'Received by': p.receivedByLabel,
     Status: p.voidedAt ? 'Voided' : 'Valid',
     'Void reason': p.voidReason,
   }));
@@ -279,7 +311,7 @@ async function receipt(p: PaymentRow) {
     studentName: s.student.fullName,
     studentNo: s.student.studentNo,
     rows,
-    receivedBy: s.receivedBy?.name ?? '',
+    receivedBy: s.receivedByLabel,
     voided: s.voidedAt ? { reason: s.voidReason ?? '' } : null,
   });
   return { pdf, filename: `${s.receiptNo}.pdf` };

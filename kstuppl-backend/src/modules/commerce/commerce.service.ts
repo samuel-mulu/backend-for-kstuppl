@@ -5,16 +5,21 @@ import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { audit } from '../../common/audit.js';
 import { type AuthUser } from '../../common/auth.js';
-import { AppError, conflict, invalidState, notFound, unavailable } from '../../common/errors.js';
+import { AppError, badRequest, conflict, invalidState, notFound, unavailable } from '../../common/errors.js';
 import { Page, paging } from '../../common/http.js';
 import { sha256 } from '../../common/security.js';
 import * as chapa from '../../integrations/chapa.js';
 import { getSetting } from '../settings/settings.service.js';
 import { assertPrerequisites, grantEnrollment, revokeEnrollment } from '../learning/enrollments.service.js';
 import { notify } from '../engagement/notifications.service.js';
+import { afterPayment, receiptNo, writeOnlineFee } from '../student-payments/student-payments.service.js';
+import { birr } from '../sms/sms.service.js';
 
 const PROVIDER = 'CHAPA';
 const REUSE_CHECKOUT_MS = 50 * 60_000;
+/** Smallest online part payment of a training fee (unless less than that is owed). */
+export const MIN_FEE_PAYMENT_MINOR = 10_00;
+const FEE_REFUND = 'Training fees are refunded by the office: void the receipt on Student payments, then refund it in the Chapa dashboard.';
 
 async function assertPaymentsAvailable() {
   if (!env.paymentsConfigured) throw unavailable('Online payments are not configured yet. Please check back soon.');
@@ -23,6 +28,8 @@ async function assertPaymentsAvailable() {
 
 const orderInclude = {
   items: { include: { course: { select: { id: true, slug: true, title: true } } } },
+  registration: { select: { id: true, balanceMinor: true, program: { select: { name: true } } } },
+  studentPayment: { select: { id: true, receiptSeq: true } },
   payments: {
     orderBy: { createdAt: 'desc' },
     select: {
@@ -72,7 +79,11 @@ export async function checkout(user: AuthUser, courseId: string) {
     return { order, payment: created, reused: false };
   });
   if (prepared.reused) return { orderId: prepared.order.id, checkoutUrl: prepared.payment.checkoutUrl! };
+  return openCheckout(user, prepared, 'KSTUPPL course', course.title);
+}
 
+/** Asks Chapa for the hosted checkout page of a prepared order; a refused start fails the order. */
+async function openCheckout(user: AuthUser, prepared: { order: { id: string }; payment: Payment }, title: string, description: string) {
   const [firstName, ...rest] = user.name.trim().split(/\s+/);
   try {
     const { checkoutUrl } = await chapa.initializeTransaction({
@@ -82,8 +93,8 @@ export async function checkout(user: AuthUser, courseId: string) {
       email: user.email,
       firstName,
       lastName: rest.join(' ') || firstName,
-      title: 'KSTUPPL course',
-      description: course.title,
+      title,
+      description,
       callbackUrl: `${env.API_PUBLIC_URL}/api/v1/payments/chapa/callback`,
       returnUrl: `${env.APP_ORIGIN}/checkout/return?order=${prepared.order.id}`,
     });
@@ -96,6 +107,41 @@ export async function checkout(user: AuthUser, courseId: string) {
     ]);
     throw err;
   }
+}
+
+/**
+ * Starts an online payment of the student's own training fee. The confirmed payment becomes an
+ * ordinary office receipt (see applyVerification), so balances, SMS and reports work as at the desk.
+ */
+export async function payProgramFee(user: AuthUser, registrationId: string, amountMinor: number) {
+  await assertPaymentsAvailable();
+  const registration = await db.programRegistration.findUnique({ where: { id: registrationId }, include: { student: { select: { userId: true } }, program: { select: { name: true } } } });
+  if (!registration || registration.student.userId !== user.id) throw notFound('Program');
+  if (registration.status !== 'ACTIVE' && registration.status !== 'ON_BREAK') throw invalidState('Online payment opens once the office has accepted this program');
+  const balance = registration.balanceMinor;
+  if (balance === null) throw invalidState('The office has not set the fee for this program yet');
+  if (balance <= 0) throw invalidState('This program is already fully paid');
+  const min = Math.min(MIN_FEE_PAYMENT_MINOR, balance);
+  if (amountMinor < min || amountMinor > balance) {
+    throw badRequest(`Enter an amount from ${birr(min)} to ${birr(balance)} ETB`, [{ path: 'amountMinor', message: `From ${birr(min)} to ${birr(balance)} ETB` }]);
+  }
+
+  const prepared = await db.$transaction(async (tx) => {
+    await lockKey(tx, 'fee-checkout', user.id, registrationId);
+    const pending = await tx.order.findFirst({ where: { userId: user.id, status: 'PENDING', registrationId }, include: { payments: { orderBy: { createdAt: 'desc' }, take: 1 } }, orderBy: { createdAt: 'desc' } });
+    const payment = pending?.payments[0];
+    if (pending && payment?.status === 'PENDING' && payment.checkoutUrl && Date.now() - payment.createdAt.getTime() < REUSE_CHECKOUT_MS && pending.totalMinor === amountMinor) {
+      return { order: pending, payment, reused: true };
+    }
+    if (pending) await tx.order.update({ where: { id: pending.id }, data: { status: 'CANCELLED' } });
+    const order = await tx.order.create({ data: { userId: user.id, totalMinor: amountMinor, registrationId } });
+    const txRef = `KSF-${order.id.slice(0, 8)}-${randomBytes(6).toString('hex')}`;
+    const created = await tx.payment.create({ data: { orderId: order.id, provider: PROVIDER, txRef, amountMinor, currency: 'ETB' } });
+    await audit({ actorId: user.id, action: 'order.create', entityType: 'Order', entityId: order.id, metadata: { registrationId, amountMinor } }, tx);
+    return { order, payment: created, reused: false };
+  });
+  if (prepared.reused) return { orderId: prepared.order.id, checkoutUrl: prepared.payment.checkoutUrl! };
+  return openCheckout(user, prepared, 'Training fee', registration.program.name);
 }
 
 /**
@@ -115,14 +161,23 @@ export async function applyVerification(payment: Payment, verified: chapa.Verifi
     const result = await db.$transaction(async (tx) => {
       await lockKey(tx, 'payment', payment.id);
       const current = await tx.payment.findUniqueOrThrow({ where: { id: payment.id }, include: { order: { include: { items: true } } } });
-      if (current.status === 'SUCCEEDED' || current.status === 'REFUNDED') return { changed: false, order: current.order };
+      if (current.status === 'SUCCEEDED' || current.status === 'REFUNDED') return { changed: false, order: current.order, receipt: null };
       await tx.payment.update({ where: { id: payment.id }, data: { status: 'SUCCEEDED', providerReference: verified.reference, method: verified.method, verifiedAt: new Date(), failureReason: null } });
-      const order = await tx.order.update({ where: { id: current.orderId }, data: { status: 'PAID', paidAt: new Date() }, include: { items: true } });
+      let order = await tx.order.update({ where: { id: current.orderId }, data: { status: 'PAID', paidAt: new Date() }, include: { items: true } });
+      let receipt: Awaited<ReturnType<typeof writeOnlineFee>> | null = null;
+      if (order.registrationId) {
+        // A training fee: the money becomes an office receipt in the same transaction.
+        receipt = await writeOnlineFee(tx, { registrationId: order.registrationId, amountMinor: payment.amountMinor, requestKey: payment.id, reference: verified.reference ?? payment.txRef });
+        const studentPaymentId = 'repeated' in receipt ? receipt.repeated : receipt.created.id;
+        order = await tx.order.update({ where: { id: order.id }, data: { studentPaymentId }, include: { items: true } });
+      }
       for (const item of order.items) await grantEnrollment(tx, { userId: order.userId, courseId: item.courseId, source: 'PURCHASE', orderId: order.id });
       await audit({ actorId: order.userId, action: 'payment.succeeded', entityType: 'Payment', entityId: payment.id, metadata: { orderId: order.id, amountMinor: payment.amountMinor, source } }, tx);
-      return { changed: true, order };
+      return { changed: true, order, receipt };
     });
-    if (result.changed) {
+    if (result.changed && result.receipt) {
+      if (!('repeated' in result.receipt)) await afterPayment(result.receipt);
+    } else if (result.changed && result.order.items.length) {
       const course = await db.course.findUnique({ where: { id: result.order.items[0].courseId }, select: { title: true, slug: true } });
       await notify(result.order.userId, {
         type: 'PAYMENT_RECEIVED',
@@ -192,14 +247,20 @@ export async function verifyMyOrder(user: AuthUser, orderId: string) {
   return myOrder(user, orderId);
 }
 
+type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+
+/** Fee orders carry the office receipt they created. */
+const withReceipt = ({ studentPayment, ...order }: OrderRow) => ({ ...order, receipt: studentPayment ? { id: studentPayment.id, receiptNo: receiptNo(studentPayment.receiptSeq) } : null });
+
 export async function myOrders(userId: string) {
-  return db.order.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 100, include: orderInclude });
+  const orders = await db.order.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 100, include: orderInclude });
+  return orders.map(withReceipt);
 }
 
 export async function myOrder(user: AuthUser, orderId: string) {
   const order = await db.order.findUnique({ where: { id: orderId }, include: orderInclude });
   if (!order || order.userId !== user.id) throw notFound('Order');
-  return order;
+  return withReceipt(order);
 }
 
 export async function cancelMyOrder(user: AuthUser, orderId: string) {
@@ -223,6 +284,7 @@ export async function cancelMyOrder(user: AuthUser, orderId: string) {
 export async function requestRefund(user: AuthUser, orderId: string, reason: string) {
   const order = await db.order.findUnique({ where: { id: orderId }, include: { payments: { where: { status: 'SUCCEEDED' }, include: { refunds: true } } } });
   if (!order || order.userId !== user.id) throw notFound('Order');
+  if (order.registrationId) throw invalidState(FEE_REFUND);
   if (order.status !== 'PAID' || !order.paidAt) throw invalidState('Only paid orders can be refunded');
   const windowDays = await getSetting('commerce.refundWindowDays');
   if (Date.now() - order.paidAt.getTime() > windowDays * 86400_000) throw invalidState(`Refunds can be requested within ${windowDays} days of purchase`);
@@ -284,6 +346,7 @@ export async function staffRefund(actor: AuthUser, orderId: string, reason: stri
   if (!env.paymentsConfigured) throw unavailable('Refunds require the payment provider credentials');
   const order = await db.order.findUnique({ where: { id: orderId }, include: { payments: { where: { status: 'SUCCEEDED' }, include: { refunds: true } } } });
   if (!order || order.status !== 'PAID') throw invalidState('Only paid orders can be refunded');
+  if (order.registrationId) throw invalidState(FEE_REFUND);
   const payment = order.payments[0];
   if (!payment) throw invalidState('No completed payment was found');
   if (payment.refunds.some((r) => ['REQUESTED', 'PROCESSING', 'SUCCEEDED'].includes(r.status))) throw conflict('A refund already exists for this order');
@@ -297,11 +360,11 @@ export async function adminOrders(q: { page: number; limit: number; status?: Ord
   const where: Prisma.OrderWhereInput = {
     ...(q.status ? { status: q.status } : {}),
     ...(q.search
-      ? { OR: [{ user: { email: { contains: q.search, mode: 'insensitive' } } }, { user: { name: { contains: q.search, mode: 'insensitive' } } }, { payments: { some: { txRef: { contains: q.search } } } }, { items: { some: { title: { contains: q.search, mode: 'insensitive' } } } }] }
+      ? { OR: [{ user: { email: { contains: q.search, mode: 'insensitive' } } }, { user: { name: { contains: q.search, mode: 'insensitive' } } }, { payments: { some: { txRef: { contains: q.search } } } }, { items: { some: { title: { contains: q.search, mode: 'insensitive' } } } }, { registration: { program: { name: { contains: q.search, mode: 'insensitive' } } } }] }
       : {}),
   };
   const [items, total] = await Promise.all([
-    db.order.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { id: true, name: true, email: true } }, items: { select: { title: true, courseId: true } }, payments: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, txRef: true, method: true } } }, ...paging(q) }),
+    db.order.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { id: true, name: true, email: true } }, items: { select: { title: true, courseId: true } }, registration: { select: { program: { select: { name: true } }, student: { select: { id: true, studentNo: true } } } }, payments: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, txRef: true, method: true } } }, ...paging(q) }),
     db.order.count({ where }),
   ]);
   return new Page(items, total, q.page, q.limit);
@@ -313,12 +376,15 @@ export async function adminOrder(orderId: string) {
     include: {
       user: { select: { id: true, name: true, email: true } },
       items: { include: { course: { select: { id: true, title: true, slug: true } } } },
+      registration: { select: { program: { select: { name: true } }, student: { select: { id: true, studentNo: true } } } },
+      studentPayment: { select: { id: true, receiptSeq: true } },
       enrollments: { select: { id: true, status: true, revokedReason: true } },
       payments: { orderBy: { createdAt: 'desc' }, include: { events: { orderBy: { createdAt: 'desc' }, select: { id: true, source: true, signatureValid: true, createdAt: true } }, refunds: { include: { requestedBy: { select: { name: true } }, processedBy: { select: { name: true } } } } } },
     },
   });
   if (!order) throw notFound('Order');
-  return order;
+  const { studentPayment, ...rest } = order;
+  return { ...rest, receipt: studentPayment ? { id: studentPayment.id, receiptNo: receiptNo(studentPayment.receiptSeq) } : null };
 }
 
 export async function reconcilePayment(actor: AuthUser, paymentId: string) {

@@ -161,7 +161,8 @@ interface MonthRow {
 
 /**
  * Income, expenses and net for a range of months. Every birr is counted once: office payments come
- * from StudentPayment, online orders from Order less Refund, and everything else from FinanceEntry.
+ * from StudentPayment (training fees paid online included), online course orders from Order less Refund,
+ * and everything else from FinanceEntry.
  * Online orders belong to no branch, so they only appear in the report of all branches.
  */
 export async function financeReport(user: AuthUser, q: z.infer<typeof reportSchema>) {
@@ -182,7 +183,7 @@ export async function financeReport(user: AuthUser, q: z.infer<typeof reportSche
   const [payments, entries, orders, refunds, paymentBranches, entryGroups, paymentTypes, branches, categories, types] = await Promise.all([
     db.$queryRaw<MonthRow[]>`SELECT to_char("paidOn", 'YYYY-MM') AS month, sum("amountMinor")::float8 AS total FROM "StudentPayment" WHERE "voidedAt" IS NULL AND "paidOn" >= ${start}::date AND "paidOn" < ${end}::date ${inBranch} GROUP BY 1`,
     db.$queryRaw<(MonthRow & { kind: FinanceKind })[]>`SELECT to_char("occurredOn", 'YYYY-MM') AS month, kind, sum("amountMinor")::float8 AS total FROM "FinanceEntry" WHERE "voidedAt" IS NULL AND "occurredOn" >= ${start}::date AND "occurredOn" < ${end}::date ${inBranch} GROUP BY 1, 2`,
-    branchId ? none : db.$queryRaw<MonthRow[]>`SELECT to_char("paidAt" AT TIME ZONE ${OFFICE_TIME_ZONE}, 'YYYY-MM') AS month, sum("totalMinor")::float8 AS total FROM "Order" WHERE status IN ('PAID', 'REFUNDED') AND "paidAt" >= ${times[0]} AND "paidAt" < ${times[1]} GROUP BY 1`,
+    branchId ? none : db.$queryRaw<MonthRow[]>`SELECT to_char("paidAt" AT TIME ZONE ${OFFICE_TIME_ZONE}, 'YYYY-MM') AS month, sum("totalMinor")::float8 AS total FROM "Order" WHERE status IN ('PAID', 'REFUNDED') AND "registrationId" IS NULL AND "paidAt" >= ${times[0]} AND "paidAt" < ${times[1]} GROUP BY 1`,
     branchId ? none : db.$queryRaw<MonthRow[]>`SELECT to_char("processedAt" AT TIME ZONE ${OFFICE_TIME_ZONE}, 'YYYY-MM') AS month, sum("amountMinor")::float8 AS total FROM "Refund" WHERE status = 'SUCCEEDED' AND "processedAt" >= ${times[0]} AND "processedAt" < ${times[1]} GROUP BY 1`,
     db.studentPayment.groupBy({ by: ['branchId'], where: { voidedAt: null, paidOn: dates, ...branch }, _sum: { amountMinor: true } }),
     db.financeEntry.groupBy({ by: ['kind', 'branchId', 'categoryId'], where: { voidedAt: null, occurredOn: dates, ...branch }, _sum: { amountMinor: true } }),

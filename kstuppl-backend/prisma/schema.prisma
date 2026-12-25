@@ -768,21 +768,28 @@ enum RefundStatus {
 }
 
 model Order {
-  id          String       @id @default(uuid()) @db.Uuid
-  userId      String       @db.Uuid
-  status      OrderStatus  @default(PENDING)
-  currency    String       @default("ETB")
-  totalMinor  Int
-  paidAt      DateTime?    @db.Timestamptz(3)
-  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  items       OrderItem[]
-  payments    Payment[]
-  enrollments Enrollment[]
+  id               String               @id @default(uuid()) @db.Uuid
+  userId           String               @db.Uuid
+  status           OrderStatus          @default(PENDING)
+  currency         String               @default("ETB")
+  totalMinor       Int
+  paidAt           DateTime?            @db.Timestamptz(3)
+  /// Set when the order pays a training-programme fee instead of online courses (then it has no items).
+  registrationId   String?              @db.Uuid
+  /// The office receipt a paid fee order created.
+  studentPaymentId String?              @unique @db.Uuid
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  registration     ProgramRegistration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  studentPayment   StudentPayment?      @relation(fields: [studentPaymentId], references: [id], onDelete: Restrict)
+  items            OrderItem[]
+  payments         Payment[]
+  enrollments      Enrollment[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+  @@index([registrationId])
 }
 
 model OrderItem {
@@ -1113,6 +1120,7 @@ model ProgramRegistration {
   registeredBy     User?               @relation("ProgramRegistrar", fields: [registeredById], references: [id], onDelete: SetNull)
   breaks           RegistrationBreak[]
   payments         StudentPayment[]
+  orders           Order[]
 
   // A partial unique index (one open registration per student and programme) is created in SQL.
   @@index([studentId])
@@ -1193,6 +1201,7 @@ model StudentPayment {
   receivedBy     User?                @relation("PaymentReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
   voidedBy       User?                @relation("PaymentVoider", fields: [voidedById], references: [id], onDelete: SetNull)
   smsMessages    SmsMessage[]
+  order          Order?
 
   @@index([studentId, paidOn])
   @@index([registrationId])

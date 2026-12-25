@@ -108,14 +108,23 @@ export async function refundTransaction(txRef: string, amountMinor: number, reas
 }
 
 /**
- * Validates a webhook. Chapa signs the raw payload with the webhook secret (`x-chapa-signature`) and
- * also sends `chapa-signature`, an HMAC of the secret itself. Either is accepted when it matches.
+ * Validates a webhook. Chapa sends `x-chapa-signature` (HMAC-SHA256 of the payload) and
+ * `chapa-signature` (HMAC-SHA256 of the key itself). Its documentation names the webhook secret
+ * in one place and the secret key in another, so a signature made with either is accepted. The
+ * webhook only prompts a verification with Chapa; it never marks anything paid by itself.
  */
 export function verifyWebhookSignature(rawBody: Buffer, headers: Record<string, string | string[] | undefined>) {
-  if (!env.CHAPA_WEBHOOK_SECRET) return false;
+  const keys = [env.CHAPA_WEBHOOK_SECRET, env.CHAPA_SECRET_KEY].filter((k): k is string => Boolean(k));
   const payloadSig = headers['x-chapa-signature'];
   const secretSig = headers['chapa-signature'];
-  const expectedPayload = hmac(env.CHAPA_WEBHOOK_SECRET, rawBody);
-  const expectedSecret = hmac(env.CHAPA_WEBHOOK_SECRET, env.CHAPA_WEBHOOK_SECRET);
-  return (typeof payloadSig === 'string' && safeEqual(payloadSig, expectedPayload)) || (typeof secretSig === 'string' && safeEqual(secretSig, expectedSecret));
+  const bodies: (string | Buffer)[] = [rawBody];
+  try {
+    // Chapa's own example signs JSON.stringify(body), which can differ from the bytes sent.
+    bodies.push(JSON.stringify(JSON.parse(rawBody.toString('utf8'))));
+  } catch {
+    // Not JSON: only the raw bytes can match.
+  }
+  return keys.some(
+    (key) => (typeof payloadSig === 'string' && bodies.some((body) => safeEqual(payloadSig, hmac(key, body)))) || (typeof secretSig === 'string' && safeEqual(secretSig, hmac(key, key))),
+  );
 }

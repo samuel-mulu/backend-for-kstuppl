@@ -8,6 +8,7 @@ const finance = { auth: 'user', permission: 'finance.view' } as const;
 
 export const commerceRoutes = new ApiRouter('Commerce')
   .post('/checkout', { summary: 'Start checkout for a paid course (Chapa hosted checkout)', auth: 'user', body: z.object({ courseId: uuid }), status: 200, middleware: [formLimiter] }, ({ user, body }) => commerce.checkout(user, body.courseId))
+  .post('/me/student/programs/:id/pay', { summary: 'Pay part or all of my training fee online (Chapa hosted checkout)', auth: 'user', params: idParams, body: z.object({ amountMinor: z.number().int().positive().max(100_000_000) }), status: 200, middleware: [formLimiter] }, ({ user, params, body }) => commerce.payProgramFee(user, params.id, body.amountMinor))
   .get('/me/orders', { summary: 'My orders, payments and refunds', auth: 'user' }, ({ user }) => commerce.myOrders(user.id))
   .get('/me/orders/:id', { summary: 'One of my orders', auth: 'user', params: idParams }, ({ user, params }) => commerce.myOrder(user, params.id))
   .post('/me/orders/:id/verify', { summary: 'Confirm payment status with the provider after returning from checkout', auth: 'user', params: idParams, status: 200 }, ({ user, params }) => commerce.verifyMyOrder(user, params.id))

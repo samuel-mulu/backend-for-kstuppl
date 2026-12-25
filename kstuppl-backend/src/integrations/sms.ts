@@ -58,3 +58,41 @@ async function sendWithGeez(to: string, text: string): Promise<SmsDelivery> {
     return { ok: false, error: err instanceof Error && err.name === 'TimeoutError' ? 'The SMS provider did not answer in time; the message may still arrive' : 'The SMS provider could not be reached' };
   }
 }
+
+/**
+ * Finds the credit in Geez SMS's balance answer. Its format is not documented, so this looks for the
+ * first number under a key such as "balance", "credit" or "remaining", at any depth.
+ */
+export function readCredit(body: unknown, depth = 0): number | null {
+  if (!body || typeof body !== 'object' || depth > 4) return null;
+  const entries = Object.entries(body as Record<string, unknown>);
+  for (const [key, value] of entries) {
+    if (!/balance|credit|remaining|sms_?count|units/i.test(key)) continue;
+    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value.replace(/,/g, '')) : NaN;
+    if (Number.isFinite(n)) return n;
+  }
+  for (const [, value] of entries) {
+    const found = readCredit(value, depth + 1);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** Credit left on the Geez SMS account, or why it could not be read. */
+export async function geezCredit(): Promise<{ credit: number | null; error?: string }> {
+  if (env.SMS_TRANSPORT !== 'geez') return { credit: null };
+  const url = new URL('/api/v1/balance', env.GEEZSMS_URL);
+  url.searchParams.set('token', env.GEEZSMS_TOKEN!);
+  try {
+    const res = await fetch(url, { headers: { 'X-GeezSMS-Key': env.GEEZSMS_TOKEN!, Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+    const body: unknown = await res.json().catch(() => null);
+    const credit = res.ok ? readCredit(body) : null;
+    if (credit === null) {
+      logger.warn({ status: res.status }, 'SMS credit could not be read');
+      return { credit: null, error: res.ok ? 'Geez SMS answered, but the credit was not in the answer' : `Geez SMS answered ${res.status}` };
+    }
+    return { credit };
+  } catch {
+    return { credit: null, error: 'Geez SMS could not be reached' };
+  }
+}

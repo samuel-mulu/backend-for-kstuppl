@@ -13,7 +13,7 @@ import { publish } from '../realtime/bus.js';
 import { getSetting } from '../settings/settings.service.js';
 import { sendAccountLink, welcomeSms } from '../sms/sms.service.js';
 import { studentPayments } from '../student-payments/student-payments.service.js';
-import { paymentState, scheduleOf } from './billing.js';
+import { amountDue, paymentState, scheduleOf } from './billing.js';
 import { addRegistration, planTerms, type RegistrationInput } from './registrations.service.js';
 import { createStudentRecord, linkStudent } from './student-records.js';
 import { studentWhere, type StudentFilters } from './student-query.js';
@@ -327,6 +327,7 @@ export async function myRecord(user: AuthUser) {
   const student = await db.student.findUnique({ where: { userId: user.id }, include: detailInclude });
   if (!student) return null;
   const payments = await studentPayments(student.id);
+  const now = today();
   return {
     id: student.id,
     studentNo: student.studentNo,
@@ -348,7 +349,12 @@ export async function myRecord(user: AuthUser) {
     experienceDetails: student.experienceDetails,
     motivation: student.motivation,
     ...balances(student.registrations),
-    registrations: student.registrations.map(({ progressNote: _, source: __, ...r }) => ({ ...registrationView({ ...r, progressNote: null, source: 'SELF' }), source: undefined })),
+    registrations: student.registrations.map(({ progressNote: _, source: __, ...r }) => ({
+      ...registrationView({ ...r, progressNote: null, source: 'SELF' }),
+      source: undefined,
+      /** Suggested amount for an online payment: what is due now, or the next part. */
+      dueMinor: (r.status === 'ACTIVE' || r.status === 'ON_BREAK') && r.balanceMinor ? Math.min(amountDue(r, now), r.balanceMinor) : 0,
+    })),
     payments: payments.map((p) => ({ id: p.id, receiptNo: p.receiptNo, amountMinor: p.amountMinor, paidOn: p.paidOn, forMonth: p.forMonth, type: p.type.name, method: p.method.name, program: p.program, voided: Boolean(p.voidedAt) })),
   };
 }

@@ -24,5 +24,7 @@ export const smsRoutes = new ApiRouter('SMS')
   .post('/admin/sms/:id/retry', { summary: 'Send a failed message again', ...send, params: idParams, status: 204 }, async ({ user, params }) => {
     await sms.retrySms(user, params.id);
   })
+  .get('/admin/sms/connection', { summary: 'SMS set-up and credit left at Geez SMS', ...manage, query: z.object({ fresh: z.enum(['1']).optional() }) }, ({ query }) => sms.smsConnection(query.fresh === '1'))
+  .post('/admin/sms/test', { summary: 'Send one test message to any phone', ...manage, body: z.object({ phone: z.string().trim().min(6).max(30) }), status: 200 }, ({ user, body }) => sms.sendTestSms(user, body.phone))
   .get('/admin/sms/templates', { summary: 'Texts of the automatic messages', ...manage }, () => sms.listTemplates())
   .put('/admin/sms/templates/:kind', { summary: 'Edit or switch an automatic message', ...manage, params: z.object({ kind: z.enum(['WELCOME', 'PAYMENT', 'DUE_SOON', 'OVERDUE', 'ACCOUNT_LINK']) }), body: z.object({ body: text, enabled: z.boolean() }) }, ({ user, params, body }) => sms.updateTemplate(user, params.kind, body)).router;
