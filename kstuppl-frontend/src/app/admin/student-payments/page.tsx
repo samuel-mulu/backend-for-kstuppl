@@ -192,7 +192,7 @@ function AllPayments() {
                       </p>
                     )}
                   </Td>
-                  <Td className="hidden text-muted 2xl:table-cell">{p.receivedBy?.name ?? 'Old system'}</Td>
+                  <Td className="hidden text-muted 2xl:table-cell">{p.receivedByLabel}</Td>
                   <Td className={cn(PINNED, 'text-center')}>
                     <EyeButton label={`Open payment ${p.receiptNo}`} onClick={() => setPayment(p)} />
                   </Td>
@@ -243,7 +243,7 @@ function PaymentDetail({ payment: p, onClose, onStudent }: { payment: PaymentRow
     ['Method', p.method.name],
     ['Reference', p.reference],
     ['Paid on', dayText(p.paidOn)],
-    ['Received by', p.receivedBy?.name],
+    ['Received by', p.receivedByLabel],
     ['Entered', formatDateTime(p.createdAt)],
     ['Notes', p.notes],
   ];

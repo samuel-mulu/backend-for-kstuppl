@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { StatusBadge } from '@/components/ui/display';
 import { useToast } from '@/components/ui/toast';
+import { ReceiptButton } from '@/features/office/shared';
 import { api, errorMessage } from '@/lib/api/client';
 import type { Order } from '@/lib/api/types';
 import { formatDateTime, money } from '@/lib/utils/format';
@@ -21,12 +22,13 @@ export function OrderCard({ order, refundDays }: { order: Order; refundDays: num
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['orders'] });
     void qc.invalidateQueries({ queryKey: ['enrollments'] });
+    void qc.invalidateQueries({ queryKey: ['my-training'] });
   };
   const verify = useMutation({
     mutationFn: () => api.post<Order>(`me/orders/${order.id}/verify`),
     onSuccess: (o) => {
       refresh();
-      if (o.status === 'PAID') toast.success('Payment confirmed', 'Your course is now open.');
+      if (o.status === 'PAID') toast.success('Payment confirmed', o.registration ? `Receipt ${o.receipt?.receiptNo ?? ''} is in My training.` : 'Your course is now open.');
       else if (o.status === 'PENDING') toast.info('Payment not confirmed yet', 'If you completed the payment, check again in a minute.');
       else toast.error('Payment was not completed');
     },
@@ -57,7 +59,7 @@ export function OrderCard({ order, refundDays }: { order: Order; refundDays: num
     <li className="border border-line bg-white">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
         <div>
-          <p className="font-heading text-[16px] font-bold">{order.items.map((i) => i.title).join(', ')}</p>
+          <p className="font-heading text-[16px] font-bold">{order.registration ? `Training fee: ${order.registration.program.name}` : order.items.map((i) => i.title).join(', ')}</p>
           <p className="mt-0.5 text-[13px] text-muted">
             {formatDateTime(order.createdAt)} · Reference <span className="font-mono">{payment?.txRef ?? order.id.slice(0, 8)}</span>
           </p>
@@ -80,6 +82,11 @@ export function OrderCard({ order, refundDays }: { order: Order; refundDays: num
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {order.status === 'PAID' && order.receipt && (
+            <ReceiptButton id={order.receipt.id} own>
+              {order.receipt.receiptNo}
+            </ReceiptButton>
+          )}
           {order.status === 'PAID' && order.items[0] && (
             <Button asChild size="sm" variant="secondary">
               <Link href={`/learn/${order.items[0].course.slug}`}>Open course</Link>
@@ -100,7 +107,7 @@ export function OrderCard({ order, refundDays }: { order: Order; refundDays: num
               </Button>
             </>
           )}
-          {order.status === 'PAID' && withinWindow && !refund && (
+          {order.status === 'PAID' && withinWindow && !refund && !order.registration && (
             <Button size="sm" variant="ghost" onClick={() => setRefundOpen(true)}>
               Request refund
             </Button>

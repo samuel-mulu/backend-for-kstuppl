@@ -224,6 +224,7 @@
     "step": "ስልጠና",
     "optional": "እዚ ስጉምቲ ኣማራጺ እዩ። ኣብ ሓደ ጨንፈርና ክትመሃር እንተደሊኻ ጥራይ ተጠቐመሉ።",
     "notNow": "ሕጂ ኣይኮነን",
-    "more": "ተወሳኺ ሓበሬታ ወስኽ"
+    "more": "ተወሳኺ ሓበሬታ ወስኽ",
+    "payOnline": "ብኦንላይን ክፈል", "payTitle": "ን{program} ክፈል", "payLead": "ኣብ ውሑስ ገጽ Chapa ብቴሌብር፣ ሲቢኢ ብር፣ ናይ ባንክ ሕሳብ ወይ ካርድ ትኸፍል። ደረሰኝካ ብኡንብኡ ኣብዚ ይርአ።", "payAmount": "መጠን", "payDue": "ሕጂ ዝኽፈል", "payFull": "ምሉእ ዝተረፈ", "payHint": "ካብ {min} ክሳብ ምሉእ ዝተረፈ {max} ክትከፍል ትኽእል።", "payRange": "ካብ {min} ክሳብ {max} ዘሎ መጠን ኣእቱ", "payButton": "{amount} ብChapa ክፈል", "payCancel": "ሰርዝ"
   }
 }

@@ -18,6 +18,7 @@ interface OrderRow {
   paidAt: string | null;
   user: { id: string; name: string; email: string };
   items: { title: string; courseId: string }[];
+  registration: { program: { name: string }; student: { id: string; studentNo: string } } | null;
   payments: { status: string; txRef: string; method: string | null }[];
 }
 
@@ -65,7 +66,7 @@ export default function AdminOrdersPage() {
                 <Tr key={o.id}>
                   <Td>
                     <Link href={`/admin/orders/${o.id}`} className="font-semibold text-ink hover:text-jade">
-                      {o.items.map((i) => i.title).join(', ')}
+                      {o.registration ? `Training fee: ${o.registration.program.name}` : o.items.map((i) => i.title).join(', ')}
                     </Link>
                     <p className="text-[12px] text-muted">{formatDateTime(o.createdAt)}</p>
                   </Td>

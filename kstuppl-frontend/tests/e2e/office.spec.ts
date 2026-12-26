@@ -171,4 +171,38 @@ test.describe.serial('office workflow', () => {
     await expect(student.getByText('Studying')).toBeVisible({ timeout: 10_000 });
     await expect(student.getByText('8,000.00 ETB').first()).toBeVisible();
   });
+
+  test('the student pays part of the fee online and gets a receipt', async () => {
+    await admin.goto('/admin/settings');
+    await admin.getByLabel('Accept online payments (requires Chapa credentials)').check();
+    await admin.getByRole('button', { name: /^Save 1 change/ }).click();
+    await expect(admin.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+
+    await student.goto('/learning/programs');
+    await student.getByRole('button', { name: 'Pay online' }).click();
+    const pay = student.getByRole('dialog');
+    await expect(pay.getByRole('button', { name: 'Pay 8,000.00 ETB with Chapa' })).toBeVisible();
+    await pay.getByLabel('Amount').fill('5');
+    await expect(pay.getByText('Enter an amount from 10.00 ETB to 8,000.00 ETB')).toBeVisible();
+    await pay.getByLabel('Amount').fill('3000');
+    // Chapa's page (a stand-in here) sends the student back, and the payment is confirmed with Chapa.
+    await pay.getByRole('button', { name: 'Pay 3,000.00 ETB with Chapa' }).click();
+    await expect(student).toHaveURL(/\/checkout\/return\?order=/);
+    await expect(student.getByRole('heading', { name: 'Payment confirmed' })).toBeVisible();
+    await expect(student.getByText(/with receipt RCP-\d{6}\. Remaining balance: 5,000\.00 ETB\./)).toBeVisible();
+    await expect(student.getByRole('button', { name: 'Download receipt' })).toBeVisible();
+
+    await student.getByRole('link', { name: 'Back to my training' }).click();
+    await expect(student.getByText('5,000.00 ETB').first()).toBeVisible();
+    await expect(student.getByRole('row', { name: /Monthly|Premium/ }).filter({ hasText: '3,000.00 ETB' })).toBeVisible();
+  });
+
+  test('the administrator sends a test SMS from the connection tab', async () => {
+    await admin.goto('/admin/sms');
+    await admin.getByRole('tab', { name: 'Connection' }).click();
+    await expect(admin.getByText('Test mode')).toBeVisible();
+    await admin.getByLabel('Phone number').fill('0911 000 111');
+    await admin.getByRole('button', { name: 'Send test' }).click();
+    await expect(admin.getByText('Test SMS sent')).toBeVisible();
+  });
 });

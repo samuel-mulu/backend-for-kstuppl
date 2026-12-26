@@ -67,6 +67,8 @@ export interface Registration {
   automaticProgress: boolean;
   progressNote: string | null;
   createdAt: string;
+  /** Only in the student's own record: suggested amount for an online payment. */
+  dueMinor?: number;
 }
 
 export interface PaymentRow {
@@ -87,6 +89,8 @@ export interface PaymentRow {
   type: Named & { purpose: Purpose };
   method: Named;
   receivedBy: Named | null;
+  /** Staff name, "Online (Chapa)" or "Old system". */
+  receivedByLabel: string;
   voidedBy: { name: string } | null;
 }
 

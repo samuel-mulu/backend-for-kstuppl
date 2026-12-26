@@ -21,6 +21,8 @@ interface OrderDetail {
   paidAt: string | null;
   user: { id: string; name: string; email: string };
   items: { id: string; title: string; priceMinor: number; course: { id: string; title: string; slug: string } }[];
+  registration: { program: { name: string }; student: { id: string; studentNo: string } } | null;
+  receipt: { id: string; receiptNo: string } | null;
   enrollments: { id: string; status: string; revokedReason: string | null }[];
   payments: {
     id: string;
@@ -72,7 +74,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
   if (q.isLoading) return <LoadingBlock rows={6} />;
   if (q.error || !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const o = q.data;
-  const canRefund = hasPermission(me, 'finance.refund') && o.status === 'PAID';
+  const canRefund = hasPermission(me, 'finance.refund') && o.status === 'PAID' && !o.registration;
 
   return (
     <>
@@ -163,6 +165,19 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
           ))}
           {!o.payments.length && <p className="text-[14px] text-muted">No payment was started for this order.</p>}
         </div>
+        {o.registration ? (
+          <Card className="self-start">
+            <CardHeader title="Training fee" />
+            <div className="space-y-2 px-5 py-4 text-[14px]">
+              <p className="font-semibold">{o.registration.program.name}</p>
+              <p className="text-muted">
+                Student ID <span className="font-mono text-ink">{o.registration.student.studentNo}</span>
+              </p>
+              <p className="text-muted">{o.receipt ? `Office receipt ${o.receipt.receiptNo}` : 'No receipt yet: one is made when Chapa confirms the payment.'}</p>
+              <p className="text-[13px] text-muted">Refunds of training fees: void the receipt on Student payments, then refund it in the Chapa dashboard.</p>
+            </div>
+          </Card>
+        ) : (
         <Card className="self-start">
           <CardHeader title="Items" />
           <ul className="divide-y divide-line text-[14px]">
@@ -179,6 +194,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
             Access: {o.enrollments.length ? o.enrollments.map((e) => e.status.toLowerCase()).join(', ') : 'not granted'}
           </p>
         </Card>
+        )}
       </div>
 
       <ConfirmDialog

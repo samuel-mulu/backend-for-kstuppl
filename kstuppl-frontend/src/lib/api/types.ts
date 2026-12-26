@@ -248,6 +248,10 @@ export interface Order {
   paidAt: string | null;
   createdAt: string;
   items: { id: string; title: string; priceMinor: number; course: { id: string; slug: string; title: string } }[];
+  /** Set when the order pays a training-program fee (then it has no items). */
+  registration: { id: string; balanceMinor: number | null; program: { name: string } } | null;
+  /** The office receipt a paid fee order created. */
+  receipt: { id: string; receiptNo: string } | null;
   payments: {
     id: string;
     txRef: string;

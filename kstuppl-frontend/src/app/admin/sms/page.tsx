@@ -1,7 +1,7 @@
 'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RotateCcw } from 'lucide-react';
+import { RefreshCw, RotateCcw, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ export default function SmsPage() {
           {sends && <TabsTrigger value="send">Send</TabsTrigger>}
           {sends && <TabsTrigger value="history">History</TabsTrigger>}
           {edits && <TabsTrigger value="texts">Automatic messages</TabsTrigger>}
+          {edits && <TabsTrigger value="connection">Connection</TabsTrigger>}
         </TabsList>
         {sends && (
           <TabsContent value="send">
@@ -50,6 +51,11 @@ export default function SmsPage() {
         {edits && (
           <TabsContent value="texts">
             <Templates autoReminders={s?.autoReminders} canChangeSettings={hasPermission(me, 'settings.manage')} />
+          </TabsContent>
+        )}
+        {edits && (
+          <TabsContent value="connection">
+            <Connection />
           </TabsContent>
         )}
       </Tabs>
@@ -286,5 +292,86 @@ function TemplateCard({ template: t }: { template: Template }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+interface SmsConnection {
+  transport: 'geez' | 'log' | 'memory' | 'disabled';
+  enabled: boolean;
+  shortcode: boolean;
+  credit: number | null;
+  error?: string;
+  checkedAt: string;
+}
+
+const TRANSPORT: Record<SmsConnection['transport'], { label: string; tone: 'success' | 'warning' | 'neutral'; text: string }> = {
+  geez: { label: 'Geez SMS', tone: 'success', text: 'Messages are delivered through Geez SMS.' },
+  log: { label: 'Test mode', tone: 'warning', text: 'Messages are only written to the server log and never reach a phone (SMS_TRANSPORT=log).' },
+  memory: { label: 'Test mode', tone: 'warning', text: 'Messages are kept in memory for automated tests.' },
+  disabled: { label: 'Off', tone: 'neutral', text: 'No messages are sent. Set SMS_TRANSPORT=geez and GEEZSMS_TOKEN on the server.' },
+};
+
+/** How SMS is set up, the credit left at Geez SMS, and a test message to any phone. */
+function Connection() {
+  const toast = useToast();
+  const [fresh, setFresh] = useState(0);
+  const q = useQuery({ queryKey: ['sms', 'connection', fresh], queryFn: () => api.get<SmsConnection>('admin/sms/connection', fresh ? { fresh: '1' } : undefined), placeholderData: keepPreviousData });
+  const [phone, setPhone] = useState('');
+  const test = useMutation({
+    mutationFn: () => api.post<{ phone: string }>('admin/sms/test', { phone }),
+    onSuccess: (r) => {
+      toast.success('Test SMS sent', `Check the phone ${phoneText(r.phone)}.`);
+      setFresh((n) => n + 1);
+    },
+  });
+  if (q.isLoading) return <LoadingBlock rows={3} />;
+  if (q.error || !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
+  const c = q.data;
+  const mode = TRANSPORT[c.transport];
+  const fieldError = test.error instanceof ApiError ? test.error.fieldErrors.phone : undefined;
+  return (
+    <div className="max-w-3xl space-y-6">
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[14px] text-muted">Sending</p>
+            <div className="mt-1 flex items-center gap-2">
+              <Badge tone={mode.tone}>{mode.label}</Badge>
+              {c.transport === 'geez' && <span className="text-[13px] text-muted">{c.shortcode ? 'Your own shortcode' : 'Geez SMS shortcode'}</span>}
+            </div>
+            <p className="mt-2 max-w-md text-[14px] text-muted">{mode.text}</p>
+          </div>
+          {c.transport === 'geez' && (
+            <div className="text-right">
+              <p className="text-[14px] text-muted">Credit left</p>
+              <p className="font-heading text-[26px] font-bold tabular-nums">{c.credit === null ? '—' : c.credit.toLocaleString()}</p>
+              {c.error && <p className="max-w-56 text-[13px] text-warning">{c.error}</p>}
+              <Button size="sm" variant="ghost" className="mt-1" loading={q.isFetching} onClick={() => setFresh((n) => n + 1)}>
+                <RefreshCw /> Check again
+              </Button>
+            </div>
+          )}
+        </div>
+      </Card>
+      <Card className="p-5 sm:p-6">
+        <h2 className="font-heading text-[17px] font-bold">Send a test SMS</h2>
+        <p className="mt-1 text-[14px] text-muted">Checks the token and shortcode. The message is not saved in any student&apos;s history.</p>
+        <form
+          className="mt-4 flex flex-wrap items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (phone.trim()) test.mutate();
+          }}
+        >
+          <Field label="Phone number" error={fieldError} className="w-full sm:w-64">
+            {(p) => <Input {...p} type="tel" inputMode="tel" placeholder="0911 234 567" value={phone} onChange={(e) => setPhone(e.target.value)} />}
+          </Field>
+          <Button type="submit" loading={test.isPending} disabled={!phone.trim() || !c.enabled}>
+            <Send /> Send test
+          </Button>
+        </form>
+        <FormError message={test.error && !fieldError ? errorMessage(test.error) : null} />
+      </Card>
+    </div>
   );
 }

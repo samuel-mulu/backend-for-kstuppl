@@ -224,6 +224,7 @@
     "step": "Training",
     "optional": "This step is optional. Use it only if you want to study at one of our branches.",
     "notNow": "Not now",
-    "more": "Add more details"
+    "more": "Add more details",
+    "payOnline": "Pay online", "payTitle": "Pay for {program}", "payLead": "You pay on Chapa's secure page with telebirr, CBE Birr, a bank account or a card. Your receipt appears here right after.", "payAmount": "Amount", "payDue": "Due now", "payFull": "Full balance", "payHint": "You can pay from {min} up to the full balance of {max}.", "payRange": "Enter an amount from {min} to {max}", "payButton": "Pay {amount} with Chapa", "payCancel": "Cancel"
   }
 }

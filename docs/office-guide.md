@@ -46,6 +46,16 @@ The eye icon opens everything about one student: information, programs and progr
 - Putting a program **on a break** moves its later due dates forward by the length of the break.
 - A student who is overdue keeps access to the online course. Cancel the program to close it.
 
+### Paying online with Chapa
+
+When online payments are on, a student whose program is **Studying** or **On break** sees **Pay online** on **My learning → Training**.
+
+- The amount is filled in with what is due now. The student can change it, from 10 ETB up to the full balance.
+- They pay on Chapa's page (telebirr, CBE Birr, bank or card) and come back to a page that shows the receipt and the new balance.
+- The confirmed payment becomes a normal receipt of the student's branch, with method **Chapa** and "received by" **Online (Chapa)**. The balance, the payment SMS, the payments list and the finance report all update by themselves.
+- If the office takes cash while a Chapa payment is still open, both are recorded, because both were really paid. Refund the extra yourself.
+- **Refunds of training fees:** void the receipt on **Student payments**, then refund the money in the Chapa dashboard. The website refunds only online course purchases.
+
 ## 5. SMS
 
 | Message | When |
@@ -57,13 +67,14 @@ The eye icon opens everything about one student: information, programs and progr
 | Overdue | once a week, at most 3 times for one due date |
 
 - Edit the texts or switch them off under **SMS → Automatic messages**.
+- **SMS → Connection** shows whether SMS is on, the credit left at Geez SMS, and sends a test message to any phone. Use it after you change the token.
 - Due soon and Overdue also need **Settings → Office → daily reminders**, which is **off** at first. Check the Due & overdue list before you switch it on.
 - **SMS → Send** writes to one student, a filtered group or any number. Messages with Amharic or Tigrinya letters are shorter: 70 characters per SMS instead of 160.
 - Reminders go out between 8:00 and 18:00, Addis Ababa time. A failed SMS never stops a payment or registration. It is shown as failed in the history.
 
 ## 6. Income, expenses and the finance report
 
-Enter only money that is **not** a student payment under **Income & expenses**, such as hall rent or donations. Student payments and online course sales (less refunds) are added to the report automatically, so nothing is counted twice.
+Enter only money that is **not** a student payment under **Income & expenses**, such as hall rent or donations. Student payments (including training fees paid online) and online course sales (less refunds) are added to the report automatically, so nothing is counted twice.
 
 ## 7. Moving the old students and payments
 
@@ -112,6 +123,18 @@ Good to know:
 | `SMS_TRANSPORT` | `geez` to send, `disabled` to switch SMS off, `log` for development only |
 | `GEEZSMS_TOKEN` | the token from Geez SMS. Keep it only in the server settings |
 | `GEEZSMS_SHORTCODE_ID` | optional, if Geez SMS gave you a short code |
+| `CHAPA_SECRET_KEY` | Chapa dashboard → Settings → API → secret key (`CHASECK_TEST-…` to test, `CHASECK-…` live) |
+| `CHAPA_WEBHOOK_SECRET` | the same text you type as "secret hash" in Chapa dashboard → Settings → Webhooks |
+
+**Chapa, step by step**
+
+1. Put the **test** secret key on the server and restart it.
+2. In the Chapa dashboard, under Settings → Webhooks, set the URL `https://<your API address>/api/v1/payments/chapa/webhook` and a secret hash. Put the same secret hash in `CHAPA_WEBHOOK_SECRET`.
+3. In KSTUPPL, turn on **Settings → Commerce → Accept online payments**.
+4. Pay once as a student with Chapa's test card `4200 0000 0000 0000` (expiry 12/34, CVV 123) or test phone `0900123456`.
+5. When that works, replace the test key with the **live** key. Test and live payments cannot see each other.
+
+The browser never sees the Chapa key. A payment counts only after the API has asked Chapa itself. The webhook and a check every 15 minutes catch students who close the page before they return.
 
 - The API checks reminders every hour by itself. If it sleeps on your hosting plan, run `npm run sms:reminders` once a day in office hours (`node dist/jobs/sms-reminders.js` in the production image). Running it twice does not send twice.
 - Live updates connect the browser straight to the API at `/live`. If that connection is blocked, pages refresh every 60 seconds instead.

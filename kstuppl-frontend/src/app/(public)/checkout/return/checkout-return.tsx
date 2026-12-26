@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Spinner } from '@/components/ui/display';
 import { api, errorMessage } from '@/lib/api/client';
+import { ReceiptButton } from '@/features/office/shared';
 import type { Order } from '@/lib/api/types';
 import { money } from '@/lib/utils/format';
 
@@ -38,6 +39,7 @@ export function CheckoutReturn() {
     if (status === 'PAID') {
       void qc.invalidateQueries({ queryKey: ['enrollments'] });
       void qc.invalidateQueries({ queryKey: ['orders'] });
+      void qc.invalidateQueries({ queryKey: ['my-training'] });
     }
   }, [status, qc]);
 
@@ -53,10 +55,31 @@ export function CheckoutReturn() {
   if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => setChecks((c) => c + 1)} />;
   const order = q.data!;
   const course = order.items[0]?.course;
+  const fee = order.registration;
 
   return (
     <div className="border border-line bg-white p-8">
-      {order.status === 'PAID' ? (
+      {order.status === 'PAID' && fee ? (
+        <>
+          <CheckCircle2 className="size-10 text-success" aria-hidden />
+          <h1 className="mt-4 text-[28px] font-extrabold">Payment confirmed</h1>
+          <p className="mt-2 text-[16px] text-muted">
+            Thank you. {money(order.totalMinor)} was received for <strong className="text-ink">{fee.program.name}</strong>
+            {order.receipt ? <> with receipt {order.receipt.receiptNo}</> : null}.
+            {fee.balanceMinor !== null && <> {fee.balanceMinor > 0 ? `Remaining balance: ${money(fee.balanceMinor)}.` : 'This program is now fully paid.'}</>}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild size="lg">
+              <Link href="/learning/programs">Back to my training</Link>
+            </Button>
+            {order.receipt && (
+              <ReceiptButton id={order.receipt.id} own size="lg">
+                Download receipt
+              </ReceiptButton>
+            )}
+          </div>
+        </>
+      ) : order.status === 'PAID' ? (
         <>
           <CheckCircle2 className="size-10 text-success" aria-hidden />
           <h1 className="mt-4 text-[28px] font-extrabold">Payment confirmed</h1>
@@ -87,7 +110,14 @@ export function CheckoutReturn() {
         <>
           <XCircle className="size-10 text-danger" aria-hidden />
           <h1 className="mt-4 text-[28px] font-extrabold">The payment was not completed</h1>
-          <p className="mt-2 text-[16px] text-muted">{order.payments[0]?.failureReason ?? 'No money was taken for this order.'} You can try again from the course page.</p>
+          <p className="mt-2 text-[16px] text-muted">
+            {order.payments[0]?.failureReason ?? 'No money was taken for this order.'} You can try again from {fee ? 'My training' : 'the course page'}.
+          </p>
+          {fee && (
+            <Button asChild className="mt-6">
+              <Link href="/learning/programs">Back to my training</Link>
+            </Button>
+          )}
           {course && (
             <Button asChild className="mt-6">
               <Link href={`/courses/${course.slug}`}>Back to the course</Link>

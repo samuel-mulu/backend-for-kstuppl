@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, Card, CardHeader, ErrorState, LoadingBlock, PageHeader, Progress } from '@/components/ui/display';
 import { Table, TBody, Td, Tr } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
+import { canPayOnline, PayOnline, usePaymentsAvailable } from '@/features/learner/pay-online';
 import { DetailsForm, JoinProgram, useMyTraining, usePublicOffice } from '@/features/learner/training';
 import { birr, dayText, monthText, ReceiptButton, STUDY_TONE } from '@/features/office/shared';
 import { Schedule } from '@/features/office/student-tabs';
@@ -124,6 +125,7 @@ function ProgramCard({ registration: r }: { registration: Registration }) {
   const t = useTranslations('training');
   const qc = useQueryClient();
   const toast = useToast();
+  const online = usePaymentsAvailable();
   const cancel = useMutation({
     mutationFn: () => api.post<MyStudent>(`me/student/programs/${r.id}/cancel`),
     onSuccess: (record) => {
@@ -153,6 +155,11 @@ function ProgramCard({ registration: r }: { registration: Registration }) {
           </div>
         ))}
       </dl>
+      {online && canPayOnline(r) && (
+        <div className="mt-5">
+          <PayOnline registration={r} />
+        </div>
+      )}
       {r.status === 'PENDING' ? (
         <div className="mt-5 space-y-3">
           <p className="text-[14px] text-muted">{t('pendingNote')}</p>
