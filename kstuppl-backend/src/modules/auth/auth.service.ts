@@ -4,13 +4,15 @@ import { db, type Tx } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { audit } from '../../common/audit.js';
-import { AppError, badRequest, conflict, invalidState } from '../../common/errors.js';
+import { AppError, badRequest, conflict, invalidState, unavailable } from '../../common/errors.js';
+import { normalizePhone } from '../../common/phone.js';
 import { burnPasswordCheck, hashPassword, randomToken, sha256, signAccessToken, verifyPassword } from '../../common/security.js';
 import { permissionsFor } from '../../common/permissions.js';
 import { sendEmail, templates } from '../../integrations/email.js';
 import { publish } from '../realtime/bus.js';
 import { welcomeSms } from '../sms/sms.service.js';
-import { createStudentRecord, linkStudentByEmail } from '../students/student-records.js';
+import { createStudentRecord, linkStudentByEmail, linkStudentByPhone } from '../students/student-records.js';
+import { assertSmsPhone, checkCode, phoneCodesAvailable, sendCode, useCode } from './otp.js';
 
 export interface ClientInfo {
   ip?: string;
@@ -35,11 +37,15 @@ export async function getMe(userId: string) {
   return {
     id: user.id,
     email: user.email,
+    phone: user.phone,
     name: user.name,
     locale: user.locale,
     roles,
     permissions: await permissionsFor(roles),
     emailVerified: Boolean(user.emailVerifiedAt),
+    phoneVerified: Boolean(user.phoneVerifiedAt),
+    /** A confirmed email or phone number: needed before buying. */
+    verified: Boolean(user.emailVerifiedAt || user.phoneVerifiedAt),
     onboarded: Boolean(user.learnerProfile?.onboardedAt),
     instructorStatus: user.instructorProfile?.status ?? null,
     /** The branch office work is limited to; null means every branch. */
@@ -80,36 +86,78 @@ async function consumeToken(token: string, purpose: TokenPurpose, tx: Tx) {
   return record;
 }
 
-export async function sendVerificationEmail(user: { id: string; name: string; email: string }) {
+export async function sendVerificationEmail(user: { id: string; name: string; email: string | null }) {
+  if (!user.email) return false;
   const token = await createToken(user.id, 'EMAIL_VERIFICATION');
   const message = templates.verifyEmail(user.name, `${env.APP_ORIGIN}/verify-email?token=${token}`);
   return sendEmail({ to: user.email, ...message });
 }
 
-export async function register(input: { name: string; email: string; password: string; phone: string; branchId: string }, client: ClientInfo) {
-  const existing = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
-  if (existing) throw conflict('An account with this email already exists. Sign in or reset your password.');
+const taken = (field: 'email' | 'phone') =>
+  new AppError(409, 'CONFLICT', `An account with this ${field === 'email' ? 'email' : 'phone number'} already exists. Sign in or reset your password.`, [{ path: field, message: 'Already used by an account' }]);
+
+async function assertContactsFree(input: { email?: string | null; phone?: string | null }, exceptUserId?: string) {
+  const [byEmail, byPhone] = await Promise.all([
+    input.email ? db.user.findUnique({ where: { email: input.email }, select: { id: true } }) : null,
+    input.phone ? db.user.findUnique({ where: { phone: input.phone }, select: { id: true } }) : null,
+  ]);
+  if (byEmail && byEmail.id !== exceptUserId) throw taken('email');
+  if (byPhone && byPhone.id !== exceptUserId) throw taken('phone');
+}
+
+/** Reads a sign-in name: an email address or a phone number written any usual way. */
+function parseLogin(login: string): { email: string } | { phone: string } | null {
+  if (login.includes('@')) return { email: login.trim().toLowerCase() };
+  const phone = normalizePhone(login);
+  return phone ? { phone } : null;
+}
+
+/** Step 1 of signing up: checks the phone and email are free, then texts a code to the phone. */
+export async function registerCode(input: { phone: string; email?: string }, client: ClientInfo) {
+  assertSmsPhone(input.phone);
+  await assertContactsFree(input);
+  return sendCode(input.phone, 'REGISTER', client.ip);
+}
+
+/**
+ * Creates a learner account. The phone number is proven with an SMS code whenever text messages are
+ * available; then email is optional. Without SMS the account is confirmed by email as before.
+ */
+export async function register(input: { name: string; email?: string; password: string; phone: string; branchId: string; code?: string }, client: ClientInfo) {
+  const byPhone = phoneCodesAvailable();
+  if (byPhone) assertSmsPhone(input.phone);
+  else if (!input.email) throw badRequest('Enter your email address', [{ path: 'email', message: 'Needed to confirm your account' }]);
+  await assertContactsFree({ email: input.email, phone: byPhone ? input.phone : null });
+  if (byPhone && !input.code) throw badRequest('Enter the 6-digit code we sent to your phone', [{ path: 'code', message: 'Enter the code' }]);
+  const codeId = byPhone ? await checkCode(input.phone, 'REGISTER', input.code!) : null;
   const passwordHash = await hashPassword(input.password);
-  const { user, student } = await db.$transaction(async (tx) => {
+  const { user, student, linked } = await db.$transaction(async (tx) => {
+    if (codeId) await useCode(tx, codeId);
     const created = await tx.user.create({
       data: {
         name: input.name,
-        email: input.email,
+        email: input.email ?? null,
+        phone: codeId ? input.phone : null,
+        phoneVerifiedAt: codeId ? new Date() : null,
         passwordHash,
         ageConfirmedAt: new Date(),
         roles: { create: { role: 'STUDENT' } },
         learnerProfile: { create: {} },
       },
     });
-    await audit({ actorId: created.id, action: 'auth.register', entityType: 'User', entityId: created.id, ipAddress: client.ip }, tx);
-    // When the office already registered this address, that record is linked once the email is
-    // confirmed (see verifyEmail), so nobody can claim another student's record.
-    const registered = await tx.student.findFirst({ where: { userId: null, email: { equals: input.email, mode: 'insensitive' } }, select: { id: true } });
-    const student = registered ? null : await createStudentRecord(tx, { userId: created.id, fullName: input.name, email: input.email, phone: input.phone, branchId: input.branchId, source: 'SELF' });
+    await audit({ actorId: created.id, action: 'auth.register', entityType: 'User', entityId: created.id, ipAddress: client.ip, metadata: { phoneVerified: Boolean(codeId) } }, tx);
+    // A proven phone connects the office record with the same phone and name straight away. An office
+    // record with the same email is connected once the email is confirmed (see verifyEmail), so nobody
+    // can claim another student's record.
+    const linked = codeId ? await linkStudentByPhone(tx, { id: created.id, name: created.name, phone: input.phone }) : null;
+    if (linked) await audit({ actorId: created.id, action: 'student.account_linked', entityType: 'Student', entityId: linked.id }, tx);
+    const waiting = !linked && input.email ? await tx.student.findFirst({ where: { userId: null, email: { equals: input.email, mode: 'insensitive' } }, select: { id: true } }) : null;
+    const student = linked || waiting ? null : await createStudentRecord(tx, { userId: created.id, fullName: input.name, email: input.email ?? null, phone: input.phone, branchId: input.branchId, source: 'SELF' });
     if (student) await audit({ actorId: created.id, action: 'student.self_register', entityType: 'Student', entityId: student.id, metadata: { studentNo: student.studentNo } }, tx);
-    return { user: created, student };
+    return { user: created, student, linked };
   });
-  await sendVerificationEmail(user).catch((err: unknown) => logger.error({ err }, 'Verification email failed'));
+  if (user.email) await sendVerificationEmail(user).catch((err: unknown) => logger.error({ err }, 'Verification email failed'));
+  if (linked) publish({ topic: 'students', branchId: linked.branchId });
   if (student) {
     publish({ topic: 'students', branchId: student.branchId });
     await welcomeSms(student);
@@ -118,15 +166,18 @@ export async function register(input: { name: string; email: string; password: s
   return { ...tokens, user: await getMe(user.id) };
 }
 
-export async function login(input: { email: string; password: string }, client: ClientInfo) {
-  const user = await db.user.findUnique({ where: { email: input.email } });
+export async function login(input: { login: string; password: string }, client: ClientInfo) {
+  const name = parseLogin(input.login);
+  const viaPhone = Boolean(name && 'phone' in name);
+  const wrong = () => new AppError(401, 'INVALID_CREDENTIALS', viaPhone ? 'Phone number or password is incorrect' : 'Email or password is incorrect');
+  const user = !name ? null : 'email' in name ? await db.user.findUnique({ where: { email: name.email } }) : await db.user.findFirst({ where: { phone: name.phone, phoneVerifiedAt: { not: null } } });
   if (!user) {
     await burnPasswordCheck(input.password);
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+    throw wrong();
   }
   if (!(await verifyPassword(user.passwordHash, input.password))) {
     await audit({ actorId: user.id, action: 'auth.login_failed', entityType: 'User', entityId: user.id, ipAddress: client.ip });
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+    throw wrong();
   }
   if (user.status !== 'ACTIVE') throw new AppError(403, 'FORBIDDEN', 'This account is suspended. Contact support for help.');
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -172,26 +223,104 @@ export async function verifyEmail(token: string) {
   });
 }
 
-/** Marks the address as proven and connects the office record registered with it, if there is one. */
+/**
+ * Marks the address a link was sent to as proven and connects the office record registered with it,
+ * if there is one. Accounts without email got their link by SMS, so their phone is proven instead.
+ */
 async function confirmEmail(tx: Tx, userId: string, data: { passwordHash?: string } = {}) {
-  const user = await tx.user.update({ where: { id: userId }, data: { ...data, emailVerifiedAt: new Date() } });
+  const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, phone: true, phoneVerifiedAt: true } });
+  const proven = current.email ? { emailVerifiedAt: new Date() } : current.phone && !current.phoneVerifiedAt ? { phoneVerifiedAt: new Date() } : {};
+  const user = await tx.user.update({ where: { id: userId }, data: { ...data, ...proven } });
   const student = await linkStudentByEmail(tx, user);
   if (student) await audit({ actorId: userId, action: 'student.account_linked', entityType: 'Student', entityId: student.id }, tx);
 }
 
 export async function resendVerification(userId: string) {
   const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!user.email) throw invalidState('Add an email address first');
   if (user.emailVerifiedAt) throw invalidState('Your email address is already confirmed');
   const sent = await sendVerificationEmail(user);
   if (!sent) throw new AppError(503, 'INTEGRATION_UNAVAILABLE', 'Email delivery is not available right now. Please try again later.');
 }
 
-/** Always succeeds from the caller's perspective so account existence is not disclosed. */
-export async function forgotPassword(emailAddress: string) {
-  const user = await db.user.findUnique({ where: { email: emailAddress } });
-  if (!user || user.status !== 'ACTIVE') return;
-  const token = await createToken(user.id, 'PASSWORD_RESET');
-  await sendEmail({ to: user.email, ...templates.resetPassword(user.name, `${env.APP_ORIGIN}/reset-password?token=${token}`) });
+/**
+ * Starts a password reset by email link or SMS code. The answer is the same whether or not an account
+ * exists, and the message is sent in the background so timing does not tell either.
+ */
+export async function forgotPassword(login: string, client: ClientInfo = {}) {
+  const name = parseLogin(login);
+  if (!name) throw badRequest('Enter a valid phone number or email address', [{ path: 'login', message: 'Enter your phone number or email' }]);
+  if ('email' in name) {
+    const user = await db.user.findUnique({ where: { email: name.email } });
+    if (user?.email && user.status === 'ACTIVE') {
+      const token = await createToken(user.id, 'PASSWORD_RESET');
+      void sendEmail({ to: user.email, ...templates.resetPassword(user.name, `${env.APP_ORIGIN}/reset-password?token=${token}`) });
+    }
+    return { channel: 'email' as const };
+  }
+  assertSmsPhone(name.phone);
+  if (!phoneCodesAvailable()) throw unavailable('Text messages are not available right now. Please use your email address instead.');
+  const user = await db.user.findUnique({ where: { phone: name.phone }, select: { status: true } });
+  if (user?.status === 'ACTIVE') {
+    void sendCode(name.phone, 'PASSWORD_RESET', client.ip).catch((err: unknown) => logger.warn({ err: err instanceof AppError ? err.message : err }, 'Reset code not sent'));
+  }
+  return { channel: 'sms' as const, phone: name.phone, retryAfterSeconds: 60 };
+}
+
+/** Sets a new password with the SMS code. This also proves the phone of an account the office made. */
+export async function resetPasswordWithCode(input: { phone: string; code: string; password: string }, client: ClientInfo) {
+  const codeId = await checkCode(input.phone, 'PASSWORD_RESET', input.code);
+  const passwordHash = await hashPassword(input.password);
+  await db.$transaction(async (tx) => {
+    await useCode(tx, codeId);
+    const user = await tx.user.findUnique({ where: { phone: input.phone } });
+    if (!user || user.status !== 'ACTIVE') throw badRequest('This code is wrong or has expired. Ask for a new code.', [{ path: 'code', message: 'Wrong or expired code' }]);
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, phoneVerifiedAt: user.phoneVerifiedAt ?? new Date() } });
+    await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await audit({ actorId: user.id, action: 'auth.password_reset', entityType: 'User', entityId: user.id, ipAddress: client.ip, metadata: { channel: 'sms' } }, tx);
+  });
+}
+
+async function assertPassword(userId: string, password: string) {
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'INVALID_CREDENTIALS', 'Your password is incorrect', [{ path: 'password', message: 'Incorrect password' }]);
+  return user;
+}
+
+/** Texts a code to a new phone number for the signed-in account. Asks for the password first. */
+export async function requestPhoneCode(userId: string, input: { phone: string; password: string }, client: ClientInfo) {
+  const user = await assertPassword(userId, input.password);
+  assertSmsPhone(input.phone);
+  if (user.phone === input.phone && user.phoneVerifiedAt) throw invalidState('This phone number is already confirmed on your account');
+  await assertContactsFree({ phone: input.phone }, userId);
+  return sendCode(input.phone, 'PHONE_CHANGE', client.ip);
+}
+
+/** Saves the phone number once its code is entered. From then on it can be used to sign in. */
+export async function confirmPhone(userId: string, input: { phone: string; code: string }, client: ClientInfo) {
+  await assertContactsFree({ phone: input.phone }, userId);
+  const codeId = await checkCode(input.phone, 'PHONE_CHANGE', input.code);
+  await db.$transaction(async (tx) => {
+    await useCode(tx, codeId);
+    const before = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { phone: true } });
+    await tx.user.update({ where: { id: userId }, data: { phone: input.phone, phoneVerifiedAt: new Date() } });
+    await audit({ actorId: userId, action: 'auth.phone_changed', entityType: 'User', entityId: userId, ipAddress: client.ip, metadata: { added: !before.phone } }, tx);
+  });
+  return getMe(userId);
+}
+
+/** Adds (or corrects an unconfirmed) email address and sends the confirmation link. */
+export async function addEmail(userId: string, input: { email: string; password: string }) {
+  const user = await assertPassword(userId, input.password);
+  if (user.email && user.emailVerifiedAt) throw invalidState('Your email address is already confirmed');
+  await assertContactsFree({ email: input.email }, userId);
+  const updated = await db.$transaction(async (tx) => {
+    await tx.verificationToken.updateMany({ where: { userId, purpose: 'EMAIL_VERIFICATION', usedAt: null }, data: { usedAt: new Date() } });
+    await audit({ actorId: userId, action: 'auth.email_added', entityType: 'User', entityId: userId }, tx);
+    return tx.user.update({ where: { id: userId }, data: { email: input.email, emailVerifiedAt: null } });
+  });
+  const sent = await sendVerificationEmail(updated);
+  return { ...(await getMe(userId)), emailSent: sent };
 }
 
 async function setPasswordWithToken(token: string, purpose: TokenPurpose, newPassword: string, client: ClientInfo) {
@@ -260,6 +389,6 @@ export async function inviteAccount(actorId: string, input: { name: string; emai
     return { user: created, token: await createToken(created.id, 'ACCOUNT_INVITE', tx) };
   });
   const inviteUrl = `${env.APP_ORIGIN}/accept-invite?token=${token}`;
-  const emailSent = await sendEmail({ to: user.email, ...templates.invite(user.name, input.role, inviteUrl) });
+  const emailSent = await sendEmail({ to: input.email, ...templates.invite(user.name, input.role, inviteUrl) });
   return { user: { id: user.id, name: user.name, email: user.email }, inviteUrl, emailSent };
 }

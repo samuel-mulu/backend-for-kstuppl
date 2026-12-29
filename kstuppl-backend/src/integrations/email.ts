@@ -18,11 +18,17 @@ function smtp() {
     port: env.SMTP_PORT,
     secure: env.SMTP_SECURE,
     auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
+    // A blocked port (Render's free plan blocks 465 and 587) must fail in seconds, not hang a request.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
   return transporter;
 }
 
 export const emailEnabled = () => env.EMAIL_TRANSPORT !== 'disabled';
+/** Why the last SMTP delivery failed, shown by the administrator's test email. */
+export let lastEmailError: string | null = null;
 
 /**
  * Sends a transactional email. The `log` transport (development only, refused in production by env
@@ -45,6 +51,7 @@ export async function sendEmail(message: EmailMessage): Promise<boolean> {
         await smtp().sendMail({ from: env.EMAIL_FROM, to: message.to, subject: message.subject, text: message.text });
         return true;
       } catch (err) {
+        lastEmailError = err instanceof Error ? err.message.slice(0, 300) : 'Unknown error';
         logger.error({ err, subject: message.subject }, 'Email delivery failed');
         return false;
       }

@@ -102,7 +102,7 @@ export async function courseLearners(user: AuthUser, courseId: string, q: { page
     db.enrollment.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      select: { id: true, status: true, source: true, progressPercent: true, completedAt: true, lastAccessedAt: true, createdAt: true, user: { select: { id: true, name: true, email: true } }, certificate: { select: { verificationCode: true } } },
+      select: { id: true, status: true, source: true, progressPercent: true, completedAt: true, lastAccessedAt: true, createdAt: true, user: { select: { id: true, name: true, email: true, phone: true } }, certificate: { select: { verificationCode: true } } },
       ...paging(q),
     }),
     db.enrollment.count({ where }),
@@ -122,7 +122,7 @@ export async function adminEnrollments(q: { page: number; limit: number; search?
     db.enrollment.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      select: { id: true, status: true, source: true, progressPercent: true, completedAt: true, createdAt: true, revokedReason: true, user: { select: { id: true, name: true, email: true } }, course: { select: { id: true, title: true } }, grantedBy: { select: { name: true } } },
+      select: { id: true, status: true, source: true, progressPercent: true, completedAt: true, createdAt: true, revokedReason: true, user: { select: { id: true, name: true, email: true, phone: true } }, course: { select: { id: true, title: true } }, grantedBy: { select: { name: true } } },
       ...paging(q),
     }),
     db.enrollment.count({ where }),

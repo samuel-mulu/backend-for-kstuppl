@@ -270,7 +270,7 @@ export async function quizAttemptsForInstructor(user: AuthUser, q: { page: numbe
     db.quizAttempt.findMany({
       where,
       orderBy: { submittedAt: 'desc' },
-      select: { id: true, attemptNumber: true, scorePercent: true, passed: true, submittedAt: true, enrollment: { select: { user: { select: { name: true, email: true } }, course: { select: { id: true, title: true } } } }, quiz: { select: { lesson: { select: { title: true } } } } },
+      select: { id: true, attemptNumber: true, scorePercent: true, passed: true, submittedAt: true, enrollment: { select: { user: { select: { name: true, email: true, phone: true } }, course: { select: { id: true, title: true } } } }, quiz: { select: { lesson: { select: { title: true } } } } },
       ...paging(q),
     }),
     db.quizAttempt.count({ where }),

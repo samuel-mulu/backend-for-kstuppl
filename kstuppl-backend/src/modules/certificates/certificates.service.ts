@@ -125,7 +125,7 @@ export async function adminCertificates(q: { page: number; limit: number; search
     ? { OR: [{ verificationCode: { contains: q.search.toUpperCase() } }, { recipientName: { contains: q.search, mode: 'insensitive' } }, { courseTitle: { contains: q.search, mode: 'insensitive' } }] }
     : {};
   const [items, total] = await Promise.all([
-    db.certificate.findMany({ where, orderBy: { issuedAt: 'desc' }, select: { id: true, verificationCode: true, recipientName: true, courseTitle: true, issuedAt: true, revokedAt: true, revokedReason: true, user: { select: { email: true } } }, ...paging(q) }),
+    db.certificate.findMany({ where, orderBy: { issuedAt: 'desc' }, select: { id: true, verificationCode: true, recipientName: true, courseTitle: true, issuedAt: true, revokedAt: true, revokedReason: true, user: { select: { email: true, phone: true } } }, ...paging(q) }),
     db.certificate.count({ where }),
   ]);
   return new Page(items, total, q.page, q.limit);

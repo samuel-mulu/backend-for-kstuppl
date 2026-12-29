@@ -32,10 +32,23 @@ export async function createStudentRecord(tx: Tx, data: Omit<Prisma.StudentUnche
  * Connects an account to the office record with the same email. Only call this once the owner has
  * proved the address is theirs; otherwise anyone could claim another student's record.
  */
-export async function linkStudentByEmail(tx: Tx, user: { id: string; email: string }) {
+export async function linkStudentByEmail(tx: Tx, user: { id: string; email: string | null }) {
+  if (!user.email) return null;
   if (await tx.student.findUnique({ where: { userId: user.id }, select: { id: true } })) return null;
   const matches = await tx.student.findMany({ where: { userId: null, email: { equals: user.email, mode: 'insensitive' } }, select: { id: true }, take: 2 });
   if (matches.length !== 1) return null; // none, or ambiguous: staff decide
+  return linkStudent(tx, matches[0].id, user.id);
+}
+
+/**
+ * Connects an account whose phone was just proven by SMS code to the office record with that phone and
+ * the same name. A phone alone may be shared by a family, so the name must match as well, and only a
+ * single match is connected; anything else is left to the office.
+ */
+export async function linkStudentByPhone(tx: Tx, user: { id: string; name: string; phone: string }) {
+  if (await tx.student.findUnique({ where: { userId: user.id }, select: { id: true } })) return null;
+  const matches = await tx.student.findMany({ where: { userId: null, phone: user.phone, fullName: { equals: user.name.trim(), mode: 'insensitive' } }, select: { id: true }, take: 2 });
+  if (matches.length !== 1) return null;
   return linkStudent(tx, matches[0].id, user.id);
 }
 

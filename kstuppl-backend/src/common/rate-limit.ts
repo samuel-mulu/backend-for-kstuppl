@@ -15,6 +15,8 @@ const make = (windowMs: number, limit: number, message: string, skipGatewayServe
 
 /** Sign-in, registration and password recovery. */
 export const authLimiter = make(15 * 60_000, 30, 'Too many attempts. Please wait a few minutes and try again.');
+/** Requests that send an SMS code, per client (each number has its own limits too). */
+export const codeLimiter = make(60 * 60_000, 10, 'Too many codes were requested. Please try again later.');
 /** Public forms such as contact and certificate verification. */
 export const formLimiter = make(60 * 60_000, 20, 'Too many submissions. Please try again later.');
 /** General API ceiling per client. */

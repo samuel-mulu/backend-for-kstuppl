@@ -40,7 +40,7 @@ export async function courseReviews(courseId: string, q: { page: number; limit: 
 export async function adminReviews(q: { page: number; limit: number; status?: ReviewStatus }) {
   const where: Prisma.ReviewWhereInput = q.status ? { status: q.status } : {};
   const [items, total] = await Promise.all([
-    db.review.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { name: true, email: true } }, course: { select: { title: true, slug: true } } }, ...paging(q) }),
+    db.review.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { name: true, email: true, phone: true } }, course: { select: { title: true, slug: true } } }, ...paging(q) }),
     db.review.count({ where }),
   ]);
   return new Page(items, total, q.page, q.limit);

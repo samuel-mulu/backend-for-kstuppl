@@ -23,7 +23,7 @@ export async function notify(userId: string, input: NotificationInput) {
     if (input.email) {
       const user = await db.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
       // Not awaited: the request that triggered the notification should not wait on the mail server.
-      if (user) {
+      if (user?.email) {
         void sendEmail({ to: user.email, ...templates.notification(user.name, input.title, input.body ?? '', input.link ? `${env.APP_ORIGIN}${input.link}` : undefined) }).catch((err: unknown) =>
           logger.error({ err, userId, type: input.type }, 'Notification email failed'),
         );

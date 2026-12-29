@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { db } from '../../config/db.js';
 import { env } from '../../config/env.js';
+import { smsEnabled } from '../../integrations/sms.js';
 import { audit } from '../../common/audit.js';
 import { badRequest } from '../../common/errors.js';
 
@@ -57,6 +58,8 @@ export async function publicSettings() {
     ...Object.fromEntries(entries),
     currency: 'ETB',
     paymentsAvailable: (await getSetting('commerce.paymentsEnabled')) && env.paymentsConfigured,
+    /** Sign-up and password reset by SMS code work only when the server can send text messages. */
+    phoneSignIn: smsEnabled(),
   };
 }
 

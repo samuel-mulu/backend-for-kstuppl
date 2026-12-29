@@ -2,10 +2,12 @@ import { z } from 'zod';
 import { db } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { audit } from '../../common/audit.js';
-import { badRequest } from '../../common/errors.js';
+import { AppError, badRequest } from '../../common/errors.js';
 import { ApiRouter, Page, pageQuery, paging, searchText, uuid } from '../../common/http.js';
 import { ADMIN_ASSIGNABLE, PERMISSIONS, REGISTRAR_ASSIGNABLE, SUPER_ADMIN_ONLY, invalidatePermissionCache, rolePermissions } from '../../common/permissions.js';
+import { lastEmailError, sendEmail } from '../../integrations/email.js';
 import { storage } from '../../integrations/storage.js';
+import { email as emailField } from '../auth/auth.schemas.js';
 import { allSettings, publicSettings, updateSettings } from '../settings/settings.service.js';
 import * as analytics from './analytics.service.js';
 
@@ -50,7 +52,7 @@ export const adminRoutes = new ApiRouter('Administration')
       ...(query.entityType ? { entityType: query.entityType } : {}),
       ...(query.actorId ? { actorId: query.actorId } : {}),
     };
-    const [items, total] = await Promise.all([db.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, include: { actor: { select: { name: true, email: true } } }, ...paging(query) }), db.auditLog.count({ where })]);
+    const [items, total] = await Promise.all([db.auditLog.findMany({ where, orderBy: { createdAt: 'desc' }, include: { actor: { select: { name: true, email: true, phone: true } } }, ...paging(query) }), db.auditLog.count({ where })]);
     return new Page(items, total, query.page, query.limit);
   })
   .get('/admin/system', { summary: 'Integration and security status (no secrets)', auth: 'user', permission: 'settings.manage' }, async () => {
@@ -68,4 +70,11 @@ export const adminRoutes = new ApiRouter('Administration')
       accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
       refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
     };
+  })
+  .post('/admin/email/test', { summary: 'Send a test email to check the mail settings', auth: 'user', permission: 'settings.manage', body: z.object({ to: emailField }), status: 200 }, async ({ user, body }) => {
+    if (env.EMAIL_TRANSPORT === 'disabled') throw new AppError(503, 'INTEGRATION_UNAVAILABLE', 'Email is switched off on the server. Set EMAIL_TRANSPORT to smtp and add the SMTP settings.');
+    const sent = await sendEmail({ to: body.to, subject: 'Test email from PERFECT KSTUPPL', text: `Hello,\n\nThis is a test email sent by ${user.name}. Email is working.\n\n—\nPERFECT KSTUPPL` });
+    await audit({ actorId: user.id, action: 'email.test', entityType: 'User', entityId: user.id, metadata: { sent } });
+    if (!sent) throw new AppError(502, 'INTEGRATION_FAILED', `The test email was not sent: ${lastEmailError ?? 'the mail server refused it'}`);
+    return { sent: true, to: body.to, transport: env.EMAIL_TRANSPORT };
   }).router;

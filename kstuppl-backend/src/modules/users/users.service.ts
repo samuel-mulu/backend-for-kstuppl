@@ -1,6 +1,7 @@
 import type { Prisma, Role, UserStatus } from '@prisma/client';
 import { db } from '../../config/db.js';
 import { audit } from '../../common/audit.js';
+import { normalizePhone } from '../../common/phone.js';
 import { badRequest, conflict, forbidden, invalidState, notFound } from '../../common/errors.js';
 import { Page, paging } from '../../common/http.js';
 import { can, type AuthUser } from '../../common/auth.js';
@@ -89,8 +90,10 @@ const userSummary = {
   id: true,
   name: true,
   email: true,
+  phone: true,
   status: true,
   emailVerifiedAt: true,
+  phoneVerifiedAt: true,
   lastLoginAt: true,
   createdAt: true,
   roles: { select: { role: true } },
@@ -103,9 +106,15 @@ const userSummary = {
 type UserRow = Prisma.UserGetPayload<{ select: typeof userSummary }>;
 const flatten = (u: UserRow) => ({ ...u, roles: u.roles.map((r) => r.role), instructorStatus: u.instructorProfile?.status ?? null, instructorProfile: undefined });
 
+/** Lets "0911 22 33 44" find the account saved as 251911223344. */
+function searchPhone(text: string): Prisma.UserWhereInput[] {
+  const phone = normalizePhone(text);
+  return phone ? [{ phone }] : [];
+}
+
 export async function listUsers(q: { page: number; limit: number; search?: string; role?: Role; status?: UserStatus }) {
   const where: Prisma.UserWhereInput = {
-    ...(q.search ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { email: { contains: q.search, mode: 'insensitive' } }] } : {}),
+    ...(q.search ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { email: { contains: q.search, mode: 'insensitive' } }, ...searchPhone(q.search)] } : {}),
     ...(q.role ? { roles: { some: { role: q.role } } } : {}),
     ...(q.status ? { status: q.status } : {}),
   };

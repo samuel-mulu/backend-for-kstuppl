@@ -11,6 +11,8 @@ import { createToken } from '../auth/auth.service.js';
 import { notifyMany } from '../engagement/notifications.service.js';
 import { publish } from '../realtime/bus.js';
 import { getSetting } from '../settings/settings.service.js';
+import { canReceiveSms } from '../../common/phone.js';
+import { smsEnabled } from '../../integrations/sms.js';
 import { sendAccountLink, welcomeSms } from '../sms/sms.service.js';
 import { studentPayments } from '../student-payments/student-payments.service.js';
 import { amountDue, paymentState, scheduleOf } from './billing.js';
@@ -99,7 +101,7 @@ const detailInclude = {
   branch: { select: { id: true, name: true } },
   educationLevel: { select: { id: true, name: true } },
   registeredBy: { select: { name: true } },
-  user: { select: { id: true, email: true, status: true, passwordHash: true, emailVerifiedAt: true, lastLoginAt: true } },
+  user: { select: { id: true, email: true, phone: true, status: true, passwordHash: true, emailVerifiedAt: true, phoneVerifiedAt: true, lastLoginAt: true } },
   registrations: { orderBy: { createdAt: 'desc' }, include: { breaks: { orderBy: { startedOn: 'asc' } }, program: { select: { id: true, name: true, course: { select: { id: true, title: true } } } }, enrollment: { select: { status: true, progressPercent: true, completedAt: true } } } },
 } satisfies Prisma.StudentInclude;
 
@@ -157,7 +159,7 @@ export async function getStudent(user: AuthUser, id: string) {
     ...s,
     dateOfBirth: s.dateOfBirth ? toIso(s.dateOfBirth) : null,
     ...balances(registrations),
-    account: account ? { id: account.id, email: account.email, status: account.status, ready: Boolean(account.passwordHash), emailVerified: Boolean(account.emailVerifiedAt), lastLoginAt: account.lastLoginAt } : null,
+    account: account ? { id: account.id, email: account.email, phone: account.phone, status: account.status, ready: Boolean(account.passwordHash), emailVerified: Boolean(account.emailVerifiedAt), phoneVerified: Boolean(account.phoneVerifiedAt), lastLoginAt: account.lastLoginAt } : null,
     registrations: registrations.map(registrationView),
     payments,
     enrollments,
@@ -225,7 +227,7 @@ export async function createStudent(user: AuthUser, input: StudentInput & { agre
   const { agreed, program, createLogin: withLogin, ...data } = input;
   const limit = branchScope(user);
   if (limit && data.branchId !== limit) throw badRequest('You can only register students in your own branch', [{ path: 'branchId', message: 'Choose your own branch' }]);
-  if (withLogin) await assertLoginAllowed({ email: data.email ?? null, dateOfBirth: data.dateOfBirth ? toDate(data.dateOfBirth) : null });
+  if (withLogin) await assertLoginAllowed({ email: data.email ?? null, phone: data.phone, dateOfBirth: data.dateOfBirth ? toDate(data.dateOfBirth) : null });
   const student = await db.$transaction(async (tx) => {
     await assertLevel(tx, data.educationLevelId);
     await assertNotRegistered(tx, user, data);
@@ -246,7 +248,8 @@ export async function updateStudent(user: AuthUser, id: string, input: Partial<S
   const limit = branchScope(user);
   if (limit && input.branchId && input.branchId !== limit) throw badRequest('Only staff of every branch can move a student to another branch', [{ path: 'branchId', message: 'Choose your own branch' }]);
   const account = current.user;
-  const newEmail = account && input.email !== undefined && (input.email ?? '') !== account.email;
+  // Only an account that signs in with email follows the record's email; a phone account keeps none.
+  const newEmail = account?.email != null && input.email !== undefined && (input.email ?? '') !== account.email;
   if (newEmail && (account.passwordHash || !input.email)) throw invalidState('This student signs in with this email, so it cannot be changed here');
   await db.$transaction(async (tx) => {
     await assertLevel(tx, input.educationLevelId);
@@ -280,34 +283,40 @@ function ageOn(birth: Date, now = new Date()) {
   return before ? years - 1 : years;
 }
 
-async function assertLoginAllowed(student: { email: string | null; dateOfBirth: Date | null }) {
-  if (!student.email) throw badRequest('Add the student’s email address first', [{ path: 'email', message: 'Needed for an online account' }]);
+/** An online account needs an email address, or an Ethiopian mobile number when text messages work. */
+async function assertLoginAllowed(student: { email: string | null; phone: string | null; dateOfBirth: Date | null }) {
+  if (!student.email && !(smsEnabled() && canReceiveSms(student.phone))) {
+    throw badRequest('Add the student’s email address or Ethiopian mobile number first', [{ path: 'email', message: 'Needed for an online account' }]);
+  }
   const minimum = await getSetting('registration.minimumAge');
   if (!student.dateOfBirth) throw badRequest('Add the student’s date of birth first', [{ path: 'dateOfBirth', message: `Online accounts are for people aged ${minimum} or older` }]);
   if (ageOn(student.dateOfBirth) < minimum) throw badRequest(`Online accounts are for people aged ${minimum} or older`, [{ path: 'dateOfBirth', message: `Younger than ${minimum}` }]);
 }
 
 /**
- * Gives a student an online account and a link to choose their password, sent by email and SMS. An
- * existing account with the same address is connected only when its owner has confirmed the address.
+ * Gives a student an online account and a link to choose their password, sent by email and SMS. A
+ * student without email gets an account that signs in with the phone number; the link comes by SMS.
+ * An existing account with the same address or number is connected only when its owner confirmed it.
  */
 export async function createLogin(user: AuthUser, studentId: string) {
   const student = await visibleStudent(user, studentId);
   if (student.user?.passwordHash) throw invalidState('This student already has a login. They can reset the password from the sign-in page.');
   await assertLoginAllowed(student);
-  const email = (student.user?.email ?? student.email!).toLowerCase();
+  const email = student.user ? student.user.email : (student.email?.toLowerCase() ?? null);
+  const phone = student.user || email ? null : student.phone;
   const result = await db.$transaction(async (tx) => {
     let accountId = student.user?.id;
     if (!accountId) {
-      const existing = await tx.user.findUnique({ where: { email }, include: { student: { select: { id: true } } } });
+      const existing = await tx.user.findUnique({ where: email ? { email } : { phone: phone! }, include: { student: { select: { id: true } } } });
       if (existing) {
-        if (existing.student) throw invalidState('The account with this email belongs to another student');
-        if (!existing.emailVerifiedAt) throw invalidState('An account with this email exists but the address is not confirmed. Ask the student to confirm it; the account is then connected automatically.');
+        if (existing.student) throw invalidState(`The account with this ${email ? 'email' : 'phone number'} belongs to another student`);
+        if (email && !existing.emailVerifiedAt) throw invalidState('An account with this email exists but the address is not confirmed. Ask the student to confirm it; the account is then connected automatically.');
+        if (!email && !existing.phoneVerifiedAt) throw invalidState('An account with this phone number exists but the number is not confirmed. Ask the student to reset the password with the phone number.');
         await linkStudent(tx, studentId, existing.id);
         await audit({ actorId: user.id, action: 'student.account_linked', entityType: 'Student', entityId: studentId }, tx);
         return { linked: true as const };
       }
-      const account = await tx.user.create({ data: { name: student.fullName, email, ageConfirmedAt: new Date(), roles: { create: { role: 'STUDENT', grantedById: user.id } }, learnerProfile: { create: {} } } });
+      const account = await tx.user.create({ data: { name: student.fullName, email, phone, ageConfirmedAt: new Date(), roles: { create: { role: 'STUDENT', grantedById: user.id } }, learnerProfile: { create: {} } } });
       accountId = account.id;
       await linkStudent(tx, studentId, accountId);
     }
@@ -317,7 +326,7 @@ export async function createLogin(user: AuthUser, studentId: string) {
   publish({ topic: 'students', branchId: student.branchId });
   if (result.linked) return { linked: true, inviteUrl: null, emailSent: false, smsSent: false };
   const inviteUrl = `${env.APP_ORIGIN}/accept-invite?token=${result.token}`;
-  const [emailSent, smsSent] = await Promise.all([sendEmail({ to: email, ...templates.invite(student.fullName, 'STUDENT', inviteUrl) }), sendAccountLink(user.id, studentId, inviteUrl)]);
+  const [emailSent, smsSent] = await Promise.all([email ? sendEmail({ to: email, ...templates.invite(student.fullName, 'STUDENT', inviteUrl) }) : false, sendAccountLink(user.id, studentId, inviteUrl)]);
   return { linked: false, inviteUrl, emailSent, smsSent };
 }
 
@@ -378,7 +387,7 @@ export async function saveMyRecord(user: AuthUser, input: OwnInput) {
     });
   } else {
     if (!input.phone || !input.branchId) throw badRequest('Add your phone number and branch', [...(input.phone ? [] : [{ path: 'phone', message: 'Enter your phone number' }]), ...(input.branchId ? [] : [{ path: 'branchId', message: 'Choose a branch' }])]);
-    if (!user.emailVerified && (await db.student.count({ where: { userId: null, email: { equals: user.email, mode: 'insensitive' } } }))) throw invalidState('Confirm your email address first. The office may already have your details.');
+    if (!user.emailVerified && user.email && (await db.student.count({ where: { userId: null, email: { equals: user.email, mode: 'insensitive' } } }))) throw invalidState('Confirm your email address first. The office may already have your details.');
     branchId = input.branchId;
     const created = await db.$transaction(async (tx) => {
       await assertLevel(tx, input.educationLevelId);

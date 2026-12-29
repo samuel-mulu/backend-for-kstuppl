@@ -13,7 +13,9 @@ export interface InitializeInput {
   txRef: string;
   amountMinor: number;
   currency: 'ETB';
-  email: string;
+  /** Either may be missing: students can sign up with a phone number only. */
+  email: string | null;
+  phone: string | null;
   firstName: string;
   lastName: string;
   title: string;
@@ -59,7 +61,9 @@ export async function initializeTransaction(input: InitializeInput): Promise<{ c
     body: JSON.stringify({
       amount: minorToDecimal(input.amountMinor),
       currency: input.currency,
-      email: input.email,
+      ...(input.email ? { email: input.email } : {}),
+      // Chapa wants the 10-digit local form, 09… or 07….
+      ...(input.phone && /^251[79]\d{8}$/.test(input.phone) ? { phone_number: `0${input.phone.slice(3)}` } : {}),
       first_name: input.firstName,
       last_name: input.lastName,
       tx_ref: input.txRef,

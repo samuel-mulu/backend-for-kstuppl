@@ -33,6 +33,12 @@ enum TokenPurpose {
   ACCOUNT_INVITE
 }
 
+enum OtpPurpose {
+  REGISTER
+  PASSWORD_RESET
+  PHONE_CHANGE
+}
+
 enum InstructorStatus {
   PENDING
   APPROVED
@@ -41,7 +47,11 @@ enum InstructorStatus {
 
 model User {
   id              String     @id @default(uuid()) @db.Uuid
-  email           String     @unique
+  /// Optional: students may sign up with a phone number only.
+  email           String?    @unique
+  /// International digits without "+", e.g. 251911223344. Signs in once phoneVerifiedAt is set.
+  phone           String?    @unique
+  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
   name            String
   passwordHash    String?
   status          UserStatus @default(ACTIVE)
@@ -143,6 +153,21 @@ model VerificationToken {
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose])
+}
+
+/// A 6-digit code sent by SMS. Only a keyed hash is stored; a code dies after 5 wrong tries.
+model OtpCode {
+  id        String     @id @default(uuid()) @db.Uuid
+  phone     String
+  purpose   OtpPurpose
+  codeHash  String
+  attempts  Int        @default(0)
+  expiresAt DateTime   @db.Timestamptz(3)
+  usedAt    DateTime?  @db.Timestamptz(3)
+  ipAddress String?
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([phone, purpose, createdAt])
 }
 
 model LearnerProfile {

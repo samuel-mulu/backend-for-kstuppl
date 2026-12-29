@@ -7,10 +7,13 @@ import { permissionsFor, type Permission } from './permissions.js';
 
 export interface AuthUser {
   id: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
   name: string;
   roles: Role[];
   emailVerified: boolean;
+  /** A confirmed email or phone number. */
+  verified: boolean;
   /** Office work is limited to this branch; null means every branch. */
   staffBranchId: string | null;
   sessionFamilyId: string;
@@ -40,9 +43,11 @@ export async function resolveUser(req: Request): Promise<AuthUser | null> {
   return {
     id: user.id,
     email: user.email,
+    phone: user.phoneVerifiedAt ? user.phone : null,
     name: user.name,
     roles: user.roles.map((r) => r.role),
     emailVerified: Boolean(user.emailVerifiedAt),
+    verified: Boolean(user.emailVerifiedAt || user.phoneVerifiedAt),
     staffBranchId: user.staffBranchId,
     sessionFamilyId: claims.sid,
   };

@@ -88,7 +88,7 @@ async function submissionForReviewer(user: AuthUser, submissionId: string) {
     where: { id: submissionId },
     include: {
       assignment: { include: { lesson: { select: { id: true, title: true, course: { select: { id: true, title: true, instructorId: true } } } } } },
-      enrollment: { select: { id: true, user: { select: { id: true, name: true, email: true } } } },
+      enrollment: { select: { id: true, user: { select: { id: true, name: true, email: true, phone: true } } } },
       files: { include: { asset: { select: { id: true, fileName: true, sizeBytes: true, contentType: true } } } },
       gradedBy: { select: { name: true } },
     },
@@ -110,7 +110,7 @@ export async function reviewQueue(user: AuthUser, q: { page: number; limit: numb
     db.submission.findMany({
       where,
       orderBy: { submittedAt: q.status === 'SUBMITTED' ? 'asc' : 'desc' },
-      select: { id: true, status: true, revision: true, points: true, passed: true, submittedAt: true, gradedAt: true, enrollment: { select: { user: { select: { name: true, email: true } } } }, assignment: { select: { maxPoints: true, kind: true, lesson: { select: { title: true, course: { select: { id: true, title: true } } } } } } },
+      select: { id: true, status: true, revision: true, points: true, passed: true, submittedAt: true, gradedAt: true, enrollment: { select: { user: { select: { name: true, email: true, phone: true } } } }, assignment: { select: { maxPoints: true, kind: true, lesson: { select: { title: true, course: { select: { id: true, title: true } } } } } } },
       ...paging(q),
     }),
     db.submission.count({ where }),

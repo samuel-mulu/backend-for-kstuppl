@@ -51,7 +51,7 @@ const orderInclude = {
 /** Starts checkout for a paid course and returns the provider's hosted checkout URL. */
 export async function checkout(user: AuthUser, courseId: string) {
   await assertPaymentsAvailable();
-  if (!user.emailVerified) throw new AppError(403, 'FORBIDDEN', 'Confirm your email address before making a purchase');
+  if (!user.verified) throw new AppError(403, 'FORBIDDEN', 'Confirm your email address or phone number before making a purchase');
   const course = await db.course.findUnique({ where: { id: courseId } });
   if (!course || course.status !== 'PUBLISHED') throw notFound('Course');
   if (course.priceMinor <= 0) throw invalidState('This course is free. Enroll directly.');
@@ -91,6 +91,7 @@ async function openCheckout(user: AuthUser, prepared: { order: { id: string }; p
       amountMinor: prepared.payment.amountMinor,
       currency: 'ETB',
       email: user.email,
+      phone: user.phone,
       firstName,
       lastName: rest.join(' ') || firstName,
       title,
@@ -364,7 +365,7 @@ export async function adminOrders(q: { page: number; limit: number; status?: Ord
       : {}),
   };
   const [items, total] = await Promise.all([
-    db.order.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { id: true, name: true, email: true } }, items: { select: { title: true, courseId: true } }, registration: { select: { program: { select: { name: true } }, student: { select: { id: true, studentNo: true } } } }, payments: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, txRef: true, method: true } } }, ...paging(q) }),
+    db.order.findMany({ where, orderBy: { createdAt: 'desc' }, include: { user: { select: { id: true, name: true, email: true, phone: true } }, items: { select: { title: true, courseId: true } }, registration: { select: { program: { select: { name: true } }, student: { select: { id: true, studentNo: true } } } }, payments: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, txRef: true, method: true } } }, ...paging(q) }),
     db.order.count({ where }),
   ]);
   return new Page(items, total, q.page, q.limit);
@@ -374,7 +375,7 @@ export async function adminOrder(orderId: string) {
   const order = await db.order.findUnique({
     where: { id: orderId },
     include: {
-      user: { select: { id: true, name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, phone: true } },
       items: { include: { course: { select: { id: true, title: true, slug: true } } } },
       registration: { select: { program: { select: { name: true } }, student: { select: { id: true, studentNo: true } } } },
       studentPayment: { select: { id: true, receiptSeq: true } },
@@ -411,7 +412,7 @@ export async function reconcilePending(olderThanMinutes = 10) {
 export async function adminRefunds(q: { page: number; limit: number; status?: RefundStatus }) {
   const where: Prisma.RefundWhereInput = q.status ? { status: q.status } : {};
   const [items, total] = await Promise.all([
-    db.refund.findMany({ where, orderBy: { createdAt: 'desc' }, include: { requestedBy: { select: { name: true, email: true } }, processedBy: { select: { name: true } }, payment: { select: { txRef: true, orderId: true, order: { select: { paidAt: true, items: { select: { title: true } } } } } } }, ...paging(q) }),
+    db.refund.findMany({ where, orderBy: { createdAt: 'desc' }, include: { requestedBy: { select: { name: true, email: true, phone: true } }, processedBy: { select: { name: true } }, payment: { select: { txRef: true, orderId: true, order: { select: { paidAt: true, items: { select: { title: true } } } } } } }, ...paging(q) }),
     db.refund.count({ where }),
   ]);
   return new Page(items, total, q.page, q.limit);
