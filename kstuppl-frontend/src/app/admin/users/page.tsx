@@ -17,7 +17,7 @@ import { useOfficeOptions } from '@/features/office/shared';
 import { api, ApiError, errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/api/types';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
-import { formatDate, relativeTime } from '@/lib/utils/format';
+import { contactOf, formatDate, relativeTime } from '@/lib/utils/format';
 
 export default function UsersPage() {
   const s = useListState({ role: '', status: '' });
@@ -81,7 +81,7 @@ export default function UsersPage() {
                       {u.name}
                     </Link>
                     <p className="text-[13px] text-muted">
-                      {u.email}
+                      {contactOf(u)}
                       {!u.emailVerifiedAt && ' · unverified'}
                     </p>
                   </Td>

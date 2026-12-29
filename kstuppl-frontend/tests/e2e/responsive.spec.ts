@@ -47,7 +47,7 @@ for (const vp of VIEWPORTS) {
 
     test('administration workspace fits the screen', async ({ page }, info) => {
       await page.goto('/login');
-      await page.getByLabel('Email address').fill(OWNER.email);
+      await page.getByLabel('Phone number or email').fill(OWNER.email);
       await page.getByLabel('Password', { exact: true }).fill(OWNER.password);
       await page.getByRole('button', { name: 'Sign in' }).click();
       await expect(page).toHaveURL(/\/admin$/);

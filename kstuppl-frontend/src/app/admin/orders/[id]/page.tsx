@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/toast';
 import { api, errorMessage } from '@/lib/api/client';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
-import { formatDateTime, money } from '@/lib/utils/format';
+import { contactOf, formatDateTime, money } from '@/lib/utils/format';
 
 interface OrderDetail {
   id: string;
@@ -89,7 +89,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
             <Link href={`/admin/users/${o.user.id}`} className="text-jade hover:underline">
               {o.user.name}
             </Link>{' '}
-            · {o.user.email} · created {formatDateTime(o.createdAt)}
+            · {contactOf(o.user)} · created {formatDateTime(o.createdAt)}
             {o.paidAt && ` · paid ${formatDateTime(o.paidAt)}`}
           </>
         }

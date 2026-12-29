@@ -8,7 +8,7 @@ import { Pagination } from '@/components/ui/navigation';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { SearchBox, Toolbar, useListState } from '@/features/admin/toolbar';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDateTime, money } from '@/lib/utils/format';
+import { contactOf, formatDateTime, money } from '@/lib/utils/format';
 
 interface OrderRow {
   id: string;
@@ -72,7 +72,7 @@ export default function AdminOrdersPage() {
                   </Td>
                   <Td>
                     {o.user.name}
-                    <p className="text-[12px] text-muted">{o.user.email}</p>
+                    <p className="text-[12px] text-muted">{contactOf(o.user)}</p>
                   </Td>
                   <Td className="whitespace-nowrap text-right tabular-nums">{money(o.totalMinor)}</Td>
                   <Td className="hidden font-mono text-[12px] text-muted lg:table-cell">{o.payments[0]?.txRef ?? '—'}</Td>

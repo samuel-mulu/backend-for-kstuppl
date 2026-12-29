@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Badge, Card, CardHeader, LoadingBlock, PageHeader } from '@/components/ui/display';
 import { Field, FormError } from '@/components/ui/form';
 import { useToast } from '@/components/ui/toast';
+import { ContactCard } from '@/features/auth/contact-card';
 import { api, errorMessage } from '@/lib/api/client';
+import { useMe } from '@/lib/auth/use-session';
 import { relativeTime } from '@/lib/utils/format';
 
 const schema = z
@@ -55,11 +57,17 @@ export default function SecurityPage() {
     onError: (e) => toast.error('Could not sign out the device', errorMessage(e)),
   });
   const { errors } = form.formState;
+  const { data: me } = useMe();
 
   return (
     <>
-      <PageHeader eyebrow="Account" title="Password and devices" />
+      <PageHeader eyebrow="Account" title="Sign-in and security" />
       <div className="grid gap-6 lg:grid-cols-2">
+        {me && (
+          <div className="lg:col-span-2">
+            <ContactCard me={me} />
+          </div>
+        )}
         <Card>
           <CardHeader title="Change password" description="Changing your password signs out every other device." />
           <form onSubmit={form.handleSubmit((v) => change.mutate(v))} className="space-y-5 p-5" noValidate>

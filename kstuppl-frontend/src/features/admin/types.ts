@@ -3,9 +3,11 @@ import type { Role } from '@/lib/api/types';
 export interface UserRow {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
+  phone: string | null;
   status: 'ACTIVE' | 'SUSPENDED';
   emailVerifiedAt: string | null;
+  phoneVerifiedAt: string | null;
   lastLoginAt: string | null;
   createdAt: string;
   roles: Role[];

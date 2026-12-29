@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { OWNER } from './env';
+import { OWNER, textsTo, waitForCode } from './env';
 
 /**
  * The office, driven through the real UI: an administrator sets up a branch and a program,
@@ -30,7 +30,7 @@ test.describe.serial('office workflow', () => {
 
   test('administrator creates a branch and a program', async () => {
     await admin.goto('/login');
-    await admin.getByLabel('Email address').fill(OWNER.email);
+    await admin.getByLabel('Phone number or email').fill(OWNER.email);
     await admin.getByLabel('Password', { exact: true }).fill(OWNER.password);
     await admin.getByRole('button', { name: 'Sign in' }).click();
     await expect(admin).toHaveURL(/\/admin$/);
@@ -148,6 +148,10 @@ test.describe.serial('office workflow', () => {
     await student.getByLabel('Password', { exact: true }).fill(SELF.password);
     await student.getByLabel('I am 18 years of age or older').check();
     await student.getByLabel(/I accept the/).check();
+    const seen = (await textsTo('0922 334 455')).length;
+    await student.getByRole('button', { name: 'Send code' }).click();
+    await expect(student.getByRole('heading', { name: 'Enter the code' })).toBeVisible();
+    await student.getByLabel('Code from the SMS').fill(await waitForCode('0922 334 455', seen));
     await student.getByRole('button', { name: 'Create account' }).click();
     await expect(student).toHaveURL(/\/onboarding/);
     // The registrar's open page shows the new student by itself, well before the one-minute check.
@@ -200,9 +204,63 @@ test.describe.serial('office workflow', () => {
   test('the administrator sends a test SMS from the connection tab', async () => {
     await admin.goto('/admin/sms');
     await admin.getByRole('tab', { name: 'Connection' }).click();
-    await expect(admin.getByText('Test mode')).toBeVisible();
+    await expect(admin.getByText('Geez SMS', { exact: true })).toBeVisible();
+    await expect(admin.getByText('1,250')).toBeVisible();
     await admin.getByLabel('Phone number').fill('0911 000 111');
     await admin.getByRole('button', { name: 'Send test' }).click();
     await expect(admin.getByText('Test SMS sent')).toBeVisible();
+  });
+
+  test('a learner signs up with a phone number only, signs in with it and resets the password by SMS', async ({ browser }) => {
+    const phone = '0933 445 566';
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto('/register');
+    await page.getByLabel('Full name').fill(`Lemlem Phone ${stamp}`);
+    await page.getByLabel('Phone number').fill(phone);
+    await page.getByLabel('Nearest branch').selectOption({ label: 'Shire' });
+    await page.getByLabel('Password', { exact: true }).fill('Phone-Learner-2026');
+    await page.getByLabel('I am 18 years of age or older').check();
+    await page.getByLabel(/I accept the/).check();
+    let seen = (await textsTo(phone)).length;
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await expect(page.getByText('0933 445 566')).toBeVisible();
+    await page.getByLabel('Code from the SMS').fill('000000' === (await waitForCode(phone, seen)) ? '111111' : '000000');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('Wrong or expired code')).toBeVisible();
+    await page.getByLabel('Code from the SMS').fill(await waitForCode(phone, seen));
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page).toHaveURL(/\/onboarding/);
+    await context.clearCookies();
+
+    // Sign in with the number written another way.
+    await page.goto('/login');
+    await page.getByLabel('Phone number or email').fill('+251933445566');
+    await page.getByLabel('Password', { exact: true }).fill('Phone-Learner-2026');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/(onboarding|learning)/);
+    await context.clearCookies();
+
+    // Forgotten password: a code by SMS, then a new password.
+    await page.goto('/forgot-password');
+    await page.getByLabel('Phone number or email').fill(phone);
+    seen = (await textsTo(phone)).length;
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await page.getByLabel('Code from the SMS').fill(await waitForCode(phone, seen));
+    await page.getByLabel('New password', { exact: true }).fill('Phone-Learner-New-2026');
+    await page.getByLabel('Repeat the new password').fill('Phone-Learner-New-2026');
+    await page.getByRole('button', { name: 'Set new password' }).click();
+    await expect(page.getByRole('heading', { name: 'Password changed' })).toBeVisible();
+    await page.getByRole('link', { name: 'Sign in' }).click();
+    await page.getByLabel('Phone number or email').fill(phone);
+    await page.getByLabel('Password', { exact: true }).fill('Phone-Learner-New-2026');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/(onboarding|learning)/);
+
+    // The account page shows the confirmed phone and offers to add an email.
+    await page.goto('/account/security');
+    await expect(page.getByText('Confirmed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add email' })).toBeVisible();
+    await context.close();
   });
 });

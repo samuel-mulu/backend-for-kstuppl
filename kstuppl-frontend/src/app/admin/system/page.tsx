@@ -1,10 +1,14 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, LoadingBlock, PageHeader } from '@/components/ui/display';
+import { Field, FormError, Input } from '@/components/ui/form';
+import { useToast } from '@/components/ui/toast';
 import { api, errorMessage } from '@/lib/api/client';
+import { useMe } from '@/lib/auth/use-session';
 
 interface SystemStatus {
   environment: string;
@@ -61,6 +65,7 @@ export default function SystemPage() {
           <Check ok={s.youtube.metadataApiConfigured} label="YouTube metadata" detail={s.youtube.metadataApiConfigured ? 'Video titles and durations are read from the YouTube Data API.' : 'Optional. Without YOUTUBE_API_KEY, links are checked through oEmbed and durations are entered by instructors.'} />
         </ul>
       </Card>
+      <TestEmail />
       <Card className="mt-6 max-w-3xl">
         <CardHeader title="Sessions" />
         <dl className="divide-y divide-line text-[14px]">
@@ -79,5 +84,39 @@ export default function SystemPage() {
         </dl>
       </Card>
     </>
+  );
+}
+
+/** Sends one real email, so the SMTP settings (for example Gmail) can be checked from here. */
+function TestEmail() {
+  const { data: me } = useMe();
+  const toast = useToast();
+  const [to, setTo] = useState('');
+  const send = useMutation({
+    mutationFn: () => api.post<{ to: string }>('admin/email/test', { to: (to || me?.email || '').trim() }),
+    onSuccess: (r) => toast.success('Test email sent', `Check the inbox (and spam folder) of ${r.to}.`),
+  });
+  return (
+    <Card className="mt-6 max-w-3xl">
+      <CardHeader title="Send a test email" description="Checks the mail settings with one real email." />
+      <form
+        className="flex flex-wrap items-end gap-3 p-5"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          send.mutate();
+        }}
+      >
+        <Field label="Send to" className="min-w-[260px] flex-1">
+          {(p) => <Input {...p} type="email" placeholder={me?.email ?? 'name@gmail.com'} value={to} onChange={(e) => setTo(e.target.value)} />}
+        </Field>
+        <Button type="submit" loading={send.isPending} disabled={!to.trim() && !me?.email}>
+          Send test email
+        </Button>
+        <div className="basis-full">
+          <FormError message={send.error ? errorMessage(send.error) : null} />
+        </div>
+      </form>
+    </Card>
   );
 }

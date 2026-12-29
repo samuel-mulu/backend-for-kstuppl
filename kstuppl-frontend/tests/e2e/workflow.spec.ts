@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { OWNER } from './env';
+import { OWNER, textsTo, waitForCode } from './env';
 
 /**
  * The complete platform workflow, driven through the real UI against the real API:
@@ -35,7 +35,7 @@ test.describe.serial('complete learning workflow', () => {
 
   test('super administrator signs in', async () => {
     await admin.goto('/login');
-    await admin.getByLabel('Email address').fill(OWNER.email);
+    await admin.getByLabel('Phone number or email').fill(OWNER.email);
     await admin.getByLabel('Password', { exact: true }).fill(OWNER.password);
     await admin.getByRole('button', { name: 'Sign in' }).click();
     await expect(admin).toHaveURL(/\/admin$/);
@@ -161,6 +161,9 @@ test.describe.serial('complete learning workflow', () => {
     await learner.getByLabel('Password', { exact: true }).fill(LEARNER.password);
     await learner.getByLabel('I am 18 years of age or older').check();
     await learner.getByLabel(/I accept the/).check();
+    const seen = (await textsTo('0911 000 001')).length;
+    await learner.getByRole('button', { name: 'Send code' }).click();
+    await learner.getByLabel('Code from the SMS').fill(await waitForCode('0911 000 001', seen));
     await learner.getByRole('button', { name: 'Create account' }).click();
     await expect(learner).toHaveURL(/\/onboarding/);
     await learner.getByRole('button', { name: 'Skip for now' }).click();

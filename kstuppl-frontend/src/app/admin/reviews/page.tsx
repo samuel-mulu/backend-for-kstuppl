@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, LoadingBlock, PageHeader, StatusBadge } from '@
 import { Pagination, Segmented } from '@/components/ui/navigation';
 import { useToast } from '@/components/ui/toast';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDate } from '@/lib/utils/format';
+import { contactOf, formatDate } from '@/lib/utils/format';
 
 type Status = '' | 'PUBLISHED' | 'HIDDEN';
 interface ReviewRow {
@@ -72,7 +72,7 @@ export default function AdminReviewsPage() {
                       ))}
                     </p>
                     <p className="mt-1 text-[13px] text-muted">
-                      {r.user.name} ({r.user.email}) on{' '}
+                      {r.user.name} ({contactOf(r.user)}) on{' '}
                       <Link href={`/courses/${r.course.slug}`} target="_blank" className="text-jade hover:underline">
                         {r.course.title}
                       </Link>{' '}

@@ -8,7 +8,7 @@ import { Pagination } from '@/components/ui/navigation';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { SearchBox, Toolbar, useDebounced, useListState } from '@/features/admin/toolbar';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDateTime } from '@/lib/utils/format';
+import { contactOf, formatDateTime } from '@/lib/utils/format';
 
 interface AuditRow {
   id: string;
@@ -71,7 +71,7 @@ export default function AuditPage() {
                     <Td className="whitespace-nowrap text-[13px] text-muted">{formatDateTime(a.createdAt)}</Td>
                     <Td>
                       {a.actor ? a.actor.name : <span className="text-muted">System</span>}
-                      {a.actor && <p className="text-[12px] text-muted">{a.actor.email}</p>}
+                      {a.actor && <p className="text-[12px] text-muted">{contactOf(a.actor)}</p>}
                     </Td>
                     <Td>
                       <button type="button" className="font-mono text-[13px] text-ink hover:text-jade" aria-expanded={open === a.id}>

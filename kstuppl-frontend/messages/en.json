@@ -127,7 +127,7 @@
     "signInTitle": "Welcome back", "signInLead": "Continue where you left off.", "email": "Email address", "password": "Password",
     "forgot": "Forgot your password?", "signIn": "Sign in", "noAccount": "New to PERFECT KSTUPPL?", "create": "Create an account",
     "registerTitle": "Create your learner account", "registerLead": "One account for every stage of your education.", "name": "Full name",
-    "haveAccount": "Already have an account?", "createAccount": "Create account"
+    "haveAccount": "Already have an account?", "createAccount": "Create account", "loginName": "Phone number or email", "codeTitle": "Enter the code", "codeLead": "We sent a 6-digit code by SMS to {phone}. It expires in 10 minutes.", "code": "Code from the SMS", "changeNumber": "Change the phone number", "phoneCodeHint": "We text a code to this number to confirm it. You can sign in with it.", "emailOptionalHint": "For receipts and password reset links.", "sendCode": "Send code"
   },
   "common": {
     "loading": "Loading", "retry": "Try again", "save": "Save changes", "cancel": "Cancel", "free": "Free", "back": "Back",

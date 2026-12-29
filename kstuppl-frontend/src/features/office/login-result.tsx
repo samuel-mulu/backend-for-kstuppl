@@ -11,7 +11,7 @@ import type { LoginResult } from './types';
 export function LoginResultNotice({ result, name }: { result: LoginResult; name: string }) {
   const toast = useToast();
   if (result.error) return <Notice tone="warning" title="The online account was not created">{result.error}</Notice>;
-  if (result.linked) return <Notice tone="success" title="Online account connected">{name} already had an account with this email. It is now connected to this student record.</Notice>;
+  if (result.linked) return <Notice tone="success" title="Online account connected">{name} already had an account with this email or phone number. It is now connected to this student record.</Notice>;
   const sent = [result.emailSent && 'email', result.smsSent && 'SMS'].filter(Boolean).join(' and ');
   return (
     <div className="space-y-3">

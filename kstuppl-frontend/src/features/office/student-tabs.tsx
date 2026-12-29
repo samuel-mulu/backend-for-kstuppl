@@ -8,7 +8,7 @@ import { Badge, ErrorState, LoadingBlock, Progress, StatusBadge } from '@/compon
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/navigation';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { api, errorMessage } from '@/lib/api/client';
-import { cn, formatDateTime } from '@/lib/utils/format';
+import { cn, contactOf, formatDateTime } from '@/lib/utils/format';
 import { birr, dayText, monthText, phoneText, ReceiptButton, StudyBadge } from './shared';
 import type { StudentAction } from './student-dialog';
 import { GENDER_LABEL, MODE_LABEL, PLAN_LABEL, SMS_KIND_LABEL, SMS_STATUS_LABEL, type HistoryRow, type Registration, type SmsStatus, type StudentDetail, type StudyStatus } from './types';
@@ -62,6 +62,7 @@ export function InformationTab({ s }: { s: StudentDetail }) {
           ['Address', s.address],
           ['Branch', s.branch.name],
           ['Online account', !s.account ? 'No login' : s.account.ready ? `Active${s.account.lastLoginAt ? `, last sign-in ${dayText(s.account.lastLoginAt)}` : ''}` : 'Waiting for the student to set a password'],
+          ...(s.account ? [['Signs in with', contactOf(s.account)] as [string, string]] : []),
         ]}
       />
       <Facts

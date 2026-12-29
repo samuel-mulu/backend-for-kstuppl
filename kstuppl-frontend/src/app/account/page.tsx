@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/toast';
 import { LOCALE_COOKIE } from '@/i18n/config';
 import { api, errorMessage } from '@/lib/api/client';
 import type { Me, Taxonomy } from '@/lib/api/types';
+import { showPhone } from '@/features/auth/phone-code';
 import { useMe } from '@/lib/auth/use-session';
 import { cn } from '@/lib/utils/format';
 
@@ -70,7 +71,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <PageHeader eyebrow="Account" title="Your profile" description={`Signed in as ${me.email}`} />
+      <PageHeader eyebrow="Account" title="Your profile" description={`Signed in as ${me.email ?? showPhone(me.phone)}`} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

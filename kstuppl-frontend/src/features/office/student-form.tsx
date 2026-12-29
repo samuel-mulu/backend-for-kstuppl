@@ -130,7 +130,7 @@ export function StudentFormDialog({ student, onClose, onOpenStudent }: { student
             <Field label="Phone" error={errors.phone} hint="SMS messages go to this number.">
               {(p) => <Input {...p} type="tel" inputMode="tel" placeholder="0911 223 344" value={personal.phone} onChange={(e) => setP({ phone: e.target.value })} />}
             </Field>
-            <Field label="Email" optional error={errors.email} hint={createLogin ? 'Needed for the online account.' : undefined}>
+            <Field label="Email" optional error={errors.email} hint={createLogin ? 'Without email, the student signs in with the phone number.' : undefined}>
               {(p) => <Input {...p} type="email" disabled={student?.account?.ready} value={base.email} onChange={(e) => setBase({ ...base, email: e.target.value })} />}
             </Field>
           </div>
@@ -159,7 +159,7 @@ export function StudentFormDialog({ student, onClose, onOpenStudent }: { student
           {!student && (
             <div className="mt-4 space-y-3">
               <Checkbox label="The student accepted the training agreement" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-              <Checkbox label="Create an online account" description="Sends a link to choose a password by email and SMS. Needs an email address and date of birth." checked={createLogin} onChange={(e) => setCreateLogin(e.target.checked)} />
+              <Checkbox label="Create an online account" description="Sends a link to choose a password by email and SMS. Needs a date of birth, and an email or an Ethiopian mobile number." checked={createLogin} onChange={(e) => setCreateLogin(e.target.checked)} />
             </div>
           )}
         </Section>

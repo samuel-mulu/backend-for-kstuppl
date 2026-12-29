@@ -8,12 +8,18 @@ export type QuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'TRUE_FALSE' | 
 
 export interface Me {
   id: string;
-  email: string;
+  /** Empty for learners who signed up with a phone number only. */
+  email: string | null;
+  /** International digits, e.g. 251911223344. */
+  phone: string | null;
   name: string;
   locale: string;
   roles: Role[];
   permissions: string[];
   emailVerified: boolean;
+  phoneVerified: boolean;
+  /** A confirmed email or phone number: needed before buying. */
+  verified: boolean;
   onboarded: boolean;
   instructorStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
   /** Set when an office account only sees one branch. */
@@ -275,6 +281,8 @@ export interface PublicSettings {
   'certificates.issuerName': string;
   currency: 'ETB';
   paymentsAvailable: boolean;
+  /** Sign-up and password reset by SMS code are available. */
+  phoneSignIn: boolean;
 }
 
 export interface LearningPathSummary {

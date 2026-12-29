@@ -7,6 +7,7 @@ import type { Me } from '@/lib/api/types';
 import { adminHome, hasRole, useSignOut, usesAdmin } from '@/lib/auth/use-session';
 import { Avatar } from '@/components/ui/display';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/navigation';
+import { contactOf } from '@/lib/utils/format';
 
 export function UserMenu({ me }: { me: Me }) {
   const t = useTranslations('nav');
@@ -19,7 +20,7 @@ export function UserMenu({ me }: { me: Me }) {
       <MenuContent>
         <MenuLabel>
           <span className="block truncate normal-case tracking-normal text-ink">{me.name}</span>
-          <span className="block truncate text-[12px] font-normal normal-case tracking-normal">{me.email}</span>
+          <span className="block truncate text-[12px] font-normal normal-case tracking-normal">{contactOf(me)}</span>
         </MenuLabel>
         <MenuSeparator />
         <MenuItem asChild>

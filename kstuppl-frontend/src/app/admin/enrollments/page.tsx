@@ -15,7 +15,7 @@ import { useToast } from '@/components/ui/toast';
 import { SearchBox, Toolbar, useListState } from '@/features/admin/toolbar';
 import type { UserRow } from '@/features/admin/types';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDate } from '@/lib/utils/format';
+import { contactOf, formatDate } from '@/lib/utils/format';
 
 interface EnrollmentRow {
   id: string;
@@ -98,7 +98,7 @@ export default function EnrollmentsPage() {
                     <Link href={`/admin/users/${e.user.id}`} className="font-semibold text-ink hover:text-jade">
                       {e.user.name}
                     </Link>
-                    <p className="text-[13px] text-muted">{e.user.email}</p>
+                    <p className="text-[13px] text-muted">{contactOf(e.user)}</p>
                   </Td>
                   <Td>
                     {e.course.title}
@@ -184,7 +184,7 @@ function GrantDialog({ onClose }: { onClose: () => void }) {
               selectedLabel={user?.label}
               queryKey="grant-user"
               placeholder="Search by name or email"
-              load={async (search) => (await api.page<UserRow>('admin/users', { search, limit: 10, status: 'ACTIVE' })).data.map((u) => ({ value: u.id, label: u.name, hint: u.email }))}
+              load={async (search) => (await api.page<UserRow>('admin/users', { search, limit: 10, status: 'ACTIVE' })).data.map((u) => ({ value: u.id, label: u.name, hint: contactOf(u) }))}
               onChange={(o) => setUser(o)}
             />
           )}

@@ -127,7 +127,7 @@
     "signInTitle": "እንቋዕ ብደሓን ተመለስካ", "signInLead": "ካብ ዘቋረጽካዮ ቀጽል።", "email": "ኢመይል", "password": "ቃል ምሕላፍ",
     "forgot": "ቃል ምሕላፍ ረሲዕካ?", "signIn": "እቶ", "noAccount": "ሓድሽ ዲኻ?", "create": "ሕሳብ ክፈት",
     "registerTitle": "ናይ ተማሃራይ ሕሳብ ክፈት", "registerLead": "ንኹሉ ደረጃ ትምህርትኻ ሓደ ሕሳብ።", "name": "ምሉእ ሽም",
-    "haveAccount": "ሕሳብ ኣሎካ?", "createAccount": "ሕሳብ ክፈት"
+    "haveAccount": "ሕሳብ ኣሎካ?", "createAccount": "ሕሳብ ክፈት", "loginName": "ቁጽሪ ስልኪ ወይ ኢመይል", "codeTitle": "ኮድ የእትዉ", "codeLead": "ባለ 6 ኣሃዝ ኮድ ብኤስኤምኤስ ናብ {phone} ልኢኽና ኣለና። ኣብ 10 ደቒቕ ግዜኡ ይሓልፍ።", "code": "ካብ ኤስኤምኤስ ዝመጸ ኮድ", "changeNumber": "ቁጽሪ ስልኪ ቀይሩ", "phoneCodeHint": "ነዚ ቁጽሪ ንምርግጋጽ ኮድ ንሰድድ። ብእኡ ክትኣትዉ ትኽእሉ።", "emailOptionalHint": "ንቅብሊትን ንመቐየሪ ፓስዎርድ ሊንክን።", "sendCode": "ኮድ ስደድ"
   },
   "common": {
     "loading": "ይጽዕን ኣሎ", "retry": "እንደገና ፈትን", "save": "ለውጢ ዓቅብ", "cancel": "ሰርዝ", "free": "ናጻ", "back": "ተመለስ",

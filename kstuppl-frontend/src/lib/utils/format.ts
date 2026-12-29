@@ -51,3 +51,14 @@ export const LESSON_TYPE_LABEL = { VIDEO: 'Video', ARTICLE: 'Reading', QUIZ: 'Qu
 export const COURSE_STATUS_LABEL = { DRAFT: 'Draft', PENDING_REVIEW: 'In review', PUBLISHED: 'Published', CHANGES_REQUIRED: 'Changes requested', ARCHIVED: 'Archived' } as const;
 
 export const plural = (n: number, word: string, pluralWord = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : pluralWord}`;
+
+/** 251911223344 → 0911 223 344, the way people write their number. */
+export function showPhone(phone: string | null | undefined) {
+  if (!phone) return '';
+  if (!/^251\d{9}$/.test(phone)) return `+${phone}`;
+  const local = `0${phone.slice(3)}`;
+  return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+}
+
+/** How to reach an account: its email, or its phone number for learners who signed up without email. */
+export const contactOf = (u: { email?: string | null; phone?: string | null } | null | undefined) => u?.email || showPhone(u?.phone);

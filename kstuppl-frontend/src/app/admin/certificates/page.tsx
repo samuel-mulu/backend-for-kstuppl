@@ -12,7 +12,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { SearchBox, Toolbar, useListState } from '@/features/admin/toolbar';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDate } from '@/lib/utils/format';
+import { contactOf, formatDate } from '@/lib/utils/format';
 
 interface CertRow {
   id: string;
@@ -71,7 +71,7 @@ export default function AdminCertificatesPage() {
                 <Tr key={c.id}>
                   <Td>
                     {c.recipientName}
-                    <p className="text-[12px] text-muted">{c.user.email}</p>
+                    <p className="text-[12px] text-muted">{contactOf(c.user)}</p>
                   </Td>
                   <Td>{c.courseTitle}</Td>
                   <Td>

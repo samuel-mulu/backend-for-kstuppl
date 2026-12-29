@@ -95,10 +95,10 @@ export function EnrollPanel({
           </Button>
         ) : paymentsAvailable ? (
           <>
-            <Button size="lg" className="w-full" loading={checkout.isPending} onClick={() => checkout.mutate()} disabled={!me.emailVerified}>
+            <Button size="lg" className="w-full" loading={checkout.isPending} onClick={() => checkout.mutate()} disabled={!me.verified}>
               {v?.pendingOrderId ? t('continuePayment') : t('buy')}
             </Button>
-            {!me.emailVerified && <p className="text-[13px] text-warning">{t('confirmEmail')}</p>}
+            {!me.verified && <p className="text-[13px] text-warning">{t('confirmEmail')}</p>}
             <p className="text-[13px] text-muted">
               {t('payOnChapa', { days: refundDays })}
             </p>

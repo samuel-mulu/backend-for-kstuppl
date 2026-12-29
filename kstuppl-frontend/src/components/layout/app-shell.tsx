@@ -187,7 +187,7 @@ const ACCOUNT: NavGroup[] = [
   {
     items: [
       { href: '/account', label: 'Profile', icon: UserCircle, exact: true },
-      { href: '/account/security', label: 'Password & devices', icon: ShieldCheck },
+      { href: '/account/security', label: 'Sign-in & security', icon: ShieldCheck },
       { href: '/account/teach', label: 'Teach on KSTUPPL', icon: GraduationCap },
       { href: '/notifications', label: 'Notifications', icon: Inbox },
       { href: '/learning', label: 'My learning', icon: BookOpen },
@@ -332,7 +332,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
             <UserMenu me={me} />
           </div>
         </header>
-        {!me.emailVerified && <VerifyEmailBanner />}
+        {me.email && !me.verified && <VerifyEmailBanner />}
         <main id="main" className={cn('flex-1 px-4 py-8 sm:px-6 lg:px-10', area === 'learner' && 'pb-28 lg:pb-8')}>
           <div className={cn('mx-auto w-full', area === 'admin' ? 'max-w-[1400px]' : 'max-w-[1200px]')}>{children}</div>
         </main>

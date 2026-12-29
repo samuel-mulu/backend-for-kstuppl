@@ -127,7 +127,7 @@
     "signInTitle": "እንኳን በደህና ተመለሱ", "signInLead": "ካቆሙበት ይቀጥሉ።", "email": "የኢሜይል አድራሻ", "password": "የይለፍ ቃል",
     "forgot": "የይለፍ ቃልዎን ረሱ?", "signIn": "ይግቡ", "noAccount": "አዲስ ነዎት?", "create": "መለያ ይክፈቱ",
     "registerTitle": "የተማሪ መለያዎን ይክፈቱ", "registerLead": "ለሁሉም የትምህርት ደረጃዎ አንድ መለያ።", "name": "ሙሉ ስም",
-    "haveAccount": "መለያ አለዎት?", "createAccount": "መለያ ክፈት"
+    "haveAccount": "መለያ አለዎት?", "createAccount": "መለያ ክፈት", "loginName": "ስልክ ቁጥር ወይም ኢሜይል", "codeTitle": "ኮዱን ያስገቡ", "codeLead": "ባለ 6 አሃዝ ኮድ በኤስኤምኤስ ወደ {phone} ልከናል። በ10 ደቂቃ ውስጥ ጊዜው ያልፋል።", "code": "ከኤስኤምኤስ የመጣው ኮድ", "changeNumber": "ስልክ ቁጥሩን ይቀይሩ", "phoneCodeHint": "ቁጥሩን ለማረጋገጥ ኮድ እንልካለን። በዚህ ቁጥር መግባት ይችላሉ።", "emailOptionalHint": "ለደረሰኞችና ለይለፍ ቃል መቀየሪያ ሊንክ።", "sendCode": "ኮድ ላክ"
   },
   "common": {
     "loading": "በመጫን ላይ", "retry": "እንደገና ይሞክሩ", "save": "ለውጦችን አስቀምጥ", "cancel": "ሰርዝ", "free": "ነፃ", "back": "ተመለስ",

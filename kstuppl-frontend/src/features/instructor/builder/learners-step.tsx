@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/form';
 import { Pagination } from '@/components/ui/navigation';
 import { Table, TableMessage, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { api, errorMessage } from '@/lib/api/client';
-import { formatDate, relativeTime } from '@/lib/utils/format';
+import { contactOf, formatDate, relativeTime } from '@/lib/utils/format';
 
 interface LearnerRow {
   id: string;
@@ -51,7 +51,7 @@ export function LearnersStep({ courseId }: { courseId: string }) {
               <Tr key={l.id}>
                 <Td>
                   <p className="font-semibold">{l.user.name}</p>
-                  <p className="text-[13px] text-muted">{l.user.email}</p>
+                  <p className="text-[13px] text-muted">{contactOf(l.user)}</p>
                 </Td>
                 <Td className="text-muted">{formatDate(l.createdAt)}</Td>
                 <Td>

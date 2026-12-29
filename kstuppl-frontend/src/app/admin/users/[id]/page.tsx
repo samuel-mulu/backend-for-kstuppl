@@ -16,7 +16,7 @@ import { StudentDialog } from '@/features/office/student-dialog';
 import { api, errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/api/types';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
-import { formatDate, formatDateTime, money } from '@/lib/utils/format';
+import { formatDate, formatDateTime, money, showPhone } from '@/lib/utils/format';
 
 interface UserDetail extends UserRow {
   instructorProfile: { headline: string; bio: string; expertise: string; website: string | null; status: string } | null;
@@ -81,7 +81,7 @@ export default function AdminUserPage({ params }: { params: Promise<{ id: string
       <PageHeader
         eyebrow="Account"
         title={u.name}
-        description={`${u.email} · joined ${formatDate(u.createdAt)} · ${u.emailVerifiedAt ? 'email verified' : 'email not verified'} · last sign-in ${u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'never'}`}
+        description={`${[u.email, showPhone(u.phone)].filter(Boolean).join(' · ')} · joined ${formatDate(u.createdAt)} · ${u.email ? (u.emailVerifiedAt ? 'email verified' : 'email not verified') : 'phone account'} · last sign-in ${u.lastLoginAt ? formatDateTime(u.lastLoginAt) : 'never'}`}
         actions={
           <>
             <StatusBadge status={u.status} />

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { OWNER } from './tests/e2e/env';
+import { FAKE_SERVICES_PORT, OWNER } from './tests/e2e/env';
 
 /**
  * End-to-end suite. It runs the real API and the production web build against an isolated
@@ -16,8 +16,8 @@ const API_PORT = Number(process.env.E2E_API_PORT ?? 4100);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
 const WEB = `http://localhost:${WEB_PORT}`;
 const API = `http://localhost:${API_PORT}`;
-const FAKE_CHAPA_PORT = Number(process.env.E2E_CHAPA_PORT ?? API_PORT + 99);
-const FAKE_CHAPA = `http://localhost:${FAKE_CHAPA_PORT}`;
+/** Stand-in for Chapa and Geez SMS. */
+const FAKE = `http://localhost:${FAKE_SERVICES_PORT}`;
 
 const channel = process.env.PW_CHANNEL ?? 'chrome';
 
@@ -60,21 +60,24 @@ export default defineConfig({
         APP_ORIGIN: WEB,
         API_PUBLIC_URL: API,
         EMAIL_TRANSPORT: 'log',
-        SMS_TRANSPORT: 'log',
+        // Geez SMS itself cannot be used in tests either: text messages go to the same stand-in.
+        SMS_TRANSPORT: 'geez',
+        GEEZSMS_TOKEN: 'e2e-only-token',
+        GEEZSMS_URL: `${FAKE}/api/v1/sms/send`,
         STORAGE_DRIVER: 'local',
         LOCAL_STORAGE_DIR: './.e2e-storage',
         // Chapa itself cannot be used in tests: checkout talks to the stand-in below.
         CHAPA_SECRET_KEY: 'CHASECK_TEST-e2e-only',
         CHAPA_WEBHOOK_SECRET: '',
-        CHAPA_BASE_URL: `${FAKE_CHAPA}/v1`,
+        CHAPA_BASE_URL: `${FAKE}/v1`,
       },
     },
     {
-      command: 'node tests/e2e/fake-chapa.mjs',
-      url: `${FAKE_CHAPA}/health`,
+      command: 'node tests/e2e/fake-services.mjs',
+      url: `${FAKE}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
-      env: { FAKE_CHAPA_PORT: String(FAKE_CHAPA_PORT) },
+      env: { FAKE_CHAPA_PORT: String(FAKE_SERVICES_PORT) },
     },
     {
       command: `npx next start -p ${WEB_PORT}`,

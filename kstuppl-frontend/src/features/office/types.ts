@@ -128,7 +128,7 @@ export interface StudentDetail extends PersonalDetails {
   paidMinor: number;
   balanceMinor: number;
   payment: PaymentState;
-  account: { id: string; email: string; status: string; ready: boolean; emailVerified: boolean; lastLoginAt: string | null } | null;
+  account: { id: string; email: string | null; phone: string | null; status: string; ready: boolean; emailVerified: boolean; phoneVerified: boolean; lastLoginAt: string | null } | null;
   registrations: Registration[];
   payments: PaymentRow[];
   enrollments: { id: string; status: string; source: string; progressPercent: number; createdAt: string; course: { id: string; title: string } }[];

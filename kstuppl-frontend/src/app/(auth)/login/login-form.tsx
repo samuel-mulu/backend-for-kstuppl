@@ -14,7 +14,14 @@ import type { Me } from '@/lib/api/types';
 import { homeFor, safeNext, useAcceptSession } from '@/lib/auth/use-session';
 import { PasswordInput } from '../password-input';
 
-const schema = z.object({ email: z.string().trim().email('Enter a valid email address'), password: z.string().min(1, 'Enter your password') });
+/** One box for a phone number (09…, +251…) or an email address; the server tells them apart. */
+const schema = z.object({
+  login: z
+    .string()
+    .trim()
+    .refine((v) => (v.includes('@') ? z.string().email().safeParse(v).success : /^\+?\d{9,15}$/.test(v.replace(/[\s()\-.]/g, ''))), 'Enter your phone number or email address'),
+  password: z.string().min(1, 'Enter your password'),
+});
 type Values = z.infer<typeof schema>;
 
 export function LoginForm() {
@@ -22,7 +29,7 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const accept = useAcceptSession();
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { login: '', password: '' } });
   const login = useMutation({
     mutationFn: (v: Values) => api.post<{ user: Me }>('auth/login', v),
     onSuccess: ({ user }) => {
@@ -38,8 +45,8 @@ export function LoginForm() {
       <p className="mt-2 text-[16px] text-muted">{t('signInLead')}</p>
       <form onSubmit={form.handleSubmit((v) => login.mutate(v))} className="mt-8 space-y-5" noValidate>
         <FormError message={login.error ? errorMessage(login.error) : null} />
-        <Field label={t('email')} error={errors.email?.message}>
-          {(p) => <Input {...p} type="email" autoComplete="email" autoFocus {...form.register('email')} />}
+        <Field label={t('loginName')} error={errors.login?.message}>
+          {(p) => <Input {...p} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="0911 223 344 or name@gmail.com" autoFocus {...form.register('login')} />}
         </Field>
         <Field label={t('password')} error={errors.password?.message}>
           {(p) => <PasswordInput {...p} autoComplete="current-password" {...form.register('password')} />}
