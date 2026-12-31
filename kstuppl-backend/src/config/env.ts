@@ -57,6 +57,8 @@ const schema = z
     R2_SECRET_ACCESS_KEY: optional,
     R2_BUCKET: optional,
     MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(25),
+    /** API requests per minute from one internet address. Raise it when many people share one (branch Wi-Fi, mobile networks). */
+    API_RATE_LIMIT: z.coerce.number().int().min(60).max(100_000).default(600),
     /** Largest book or document in the digital library. */
     LIBRARY_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),
     YOUTUBE_API_KEY: optional,

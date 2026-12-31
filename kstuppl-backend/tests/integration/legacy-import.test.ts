@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { db } from '../../src/config/db.js';
 import { smsOutbox } from '../../src/integrations/sms.js';
 import { applyImport, monthNear, planImport, type LegacyExport } from '../../src/modules/students/legacy-import.js';
+import { studentSearch } from '../../src/modules/students/student-query.js';
 
 /** Invented records in the shape the old pages saved. */
 const data: LegacyExport = {
@@ -51,14 +52,18 @@ describe('import from the previous system', () => {
     expect(smsOutbox).toHaveLength(0);
 
     const a1 = await db.student.findUniqueOrThrow({ where: { legacyId: 'a1' }, include: { registrations: true, payments: { orderBy: { paidOn: 'asc' } }, educationLevel: true } });
-    expect(a1).toMatchObject({ studentNo: 'PTIH-SH-000120', phone: '251911000101', email: 'letay@example.test', gender: 'FEMALE', learningMode: 'IN_PERSON', source: 'IMPORT', emergencyRelation: 'Mother' });
+    expect(a1).toMatchObject({ studentNo: 'SH-120', previousStudentNo: 'PTIH-SH-000120', phone: '251911000101', email: 'letay@example.test', gender: 'FEMALE', learningMode: 'IN_PERSON', source: 'IMPORT', emergencyRelation: 'Mother' });
     expect(a1.educationLevel?.name).toBe("Bachelor's degree");
+    // The old long ID still finds the student.
+    expect((await db.student.findFirstOrThrow({ where: studentSearch('ptih-sh-000120') })).id).toBe(a1.id);
     expect(a1.registrations[0]).toMatchObject({ status: 'ACTIVE', totalFeeMinor: null, paidMinor: 300_000, balanceMinor: null, nextDueOn: null });
     expect(a1.payments.map((p) => [p.amountMinor, p.forMonth])).toEqual([[150_000, '2025-10'], [150_000, '2025-12'], [30_000, null]]);
 
     const a2 = await db.student.findUniqueOrThrow({ where: { legacyId: 'a2' }, include: { registrations: { orderBy: { createdAt: 'asc' }, include: { program: true } }, payments: true, branch: true } });
     expect(a2.branch.code).toBe('SH');
-    expect(Number(a2.studentNo.slice(-6))).toBeGreaterThan(120);
+    expect(a2.studentNo).toMatch(/^SH-\d+$/);
+    expect(Number(a2.studentNo.slice(3))).toBeGreaterThan(120);
+    expect(a2.previousStudentNo).toBeNull();
     expect(a2.notes).toContain('PTIH-SH-000120');
     expect(a2.payments).toHaveLength(1);
     expect(a2.registrations.map((r) => [r.program.name, r.paidMinor])).toEqual([['Legacy Software', 200_000], ['Digital Marketing', 0]]);

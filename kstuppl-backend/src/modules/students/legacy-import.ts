@@ -4,7 +4,7 @@ import { dateSchema, toDate, today } from '../../common/dates.js';
 import { normalizePhone } from '../../common/phone.js';
 import { db } from '../../config/db.js';
 import { refreshBilling } from './billing.js';
-import { nextStudentNumber } from './student-records.js';
+import { nextStudentNumber, shortStudentNumber } from './student-records.js';
 
 /**
  * Brings students and payments from the previous system (a Firebase Realtime Database export with
@@ -38,6 +38,8 @@ export interface ImportOptions {
 interface PlannedStudent {
   legacyId: string;
   studentNo: string | null;
+  /** The ID from the old system when the student gets a shorter one; still found by search. */
+  previousStudentNo: string | null;
   branchId: string;
   data: {
     fullName: string;
@@ -139,11 +141,12 @@ export async function planImport(data: LegacyExport, options: ImportOptions = {}
     db.educationLevel.findMany({ where: { categoryId: null }, select: { id: true, name: true } }),
     db.student.findMany({ where: { legacyId: { not: null } }, select: { legacyId: true } }),
     db.studentPayment.findMany({ where: { legacyId: { not: null } }, select: { legacyId: true } }),
-    db.student.findMany({ select: { studentNo: true } }),
+    db.student.findMany({ select: { studentNo: true, previousStudentNo: true } }),
   ]);
   const haveStudent = new Set(oldStudents.map((s) => s.legacyId));
   const havePayment = new Set(oldPayments.map((p) => p.legacyId));
-  const takenNumbers = new Set(numbers.map((n) => n.studentNo));
+  const takenNumbers = new Set(numbers.flatMap((n) => [n.studentNo, n.previousStudentNo]).filter((n): n is string => Boolean(n)));
+  const usedShort = new Set<string>();
   const blocked = new Map<string, number>();
   const block = (message: string) => void blocked.set(message, (blocked.get(message) ?? 0) + 1);
   const warnings: Record<string, string[]> = {};
@@ -208,13 +211,26 @@ export async function planImport(data: LegacyExport, options: ImportOptions = {}
     if (!registeredAt) warn('No registration date, saved with the date of the import', who);
     if (!wanted.length) warn('No course, imported without a program', who);
 
-    let studentNo = idNumber;
+    // Old IDs become short (PTIH-SH-000125 → SH-125); the old one stays on the record for search.
+    const short = idNumber ? shortStudentNumber(idNumber) : null;
+    let studentNo = short;
+    let previousStudentNo = idNumber && idNumber !== short ? idNumber : null;
     if (!idNumber) warn('No ID number, a new one is given', who);
     else if (takenNumbers.has(idNumber) || usedNumbers.has(idNumber)) {
       warn('ID number used twice, a new one is given', `${who}, same as ${usedNumbers.get(idNumber) ?? 'a student already in this system'}`);
       notes.push(`ID number in the old system: ${idNumber}`);
       studentNo = null;
-    } else usedNumbers.set(idNumber, who);
+      previousStudentNo = null;
+    } else {
+      usedNumbers.set(idNumber, who);
+      if (!short) {
+        warn('ID number of another shape, a new short one is given (the old one is kept for search)', `${who}: ${idNumber}`);
+        studentNo = null;
+      } else if (takenNumbers.has(short) || usedShort.has(short)) {
+        warn('Short ID already taken, a new one is given (the old one is kept for search)', `${who}: ${idNumber} → ${short}`);
+        studentNo = null;
+      } else usedShort.add(short);
+    }
 
     const rawPhone = text(r.phone, 60);
     const phone = rawPhone ? normalizePhone(rawPhone) : null;
@@ -242,6 +258,7 @@ export async function planImport(data: LegacyExport, options: ImportOptions = {}
     students.push({
       legacyId: id,
       studentNo,
+      previousStudentNo,
       branchId: branch.id,
       data: {
         fullName: fullName ?? 'No name',
@@ -344,7 +361,7 @@ export async function applyImport(plan: ImportPlan, progress: (line: string) => 
     for (const [i, s] of list.entries()) {
       await db.$transaction(
         async (tx) => {
-          const student = await tx.student.create({ data: { ...s.data, branchId: s.branchId, legacyId: s.legacyId, source: 'IMPORT', studentNo: s.studentNo ?? (await nextStudentNumber(tx, s.branchId)) } });
+          const student = await tx.student.create({ data: { ...s.data, branchId: s.branchId, legacyId: s.legacyId, source: 'IMPORT', previousStudentNo: s.previousStudentNo, studentNo: s.studentNo ?? (await nextStudentNumber(tx, s.branchId)) } });
           const start = toDate(s.startDate);
           if (s.programs.length)
             await tx.programRegistration.createMany({

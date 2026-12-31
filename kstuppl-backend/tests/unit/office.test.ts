@@ -3,8 +3,21 @@ import { addDays, addMonths, daysBetween, today } from '../../src/common/dates.j
 import { canReceiveSms, normalizePhone } from '../../src/common/phone.js';
 import { buildSchedule, computeBilling, paymentState, type BillingInput } from '../../src/modules/students/billing.js';
 import { planTerms } from '../../src/modules/students/registrations.service.js';
+import { shortStudentNumber, studentNumber } from '../../src/modules/students/student-records.js';
 import { reminderStage } from '../../src/modules/sms/reminders.js';
 import { DEFAULT_SMS_TEMPLATES, fillText, unknownPlaceholders, type TemplateKind } from '../../src/modules/sms/sms-text.js';
+
+describe('student IDs', () => {
+  it('are short: branch code and a plain number', () => {
+    expect(studentNumber('SH', 125)).toBe('SH-125');
+    expect(shortStudentNumber('PTIH-SH-000125')).toBe('SH-125');
+    expect(shortStudentNumber('ptih-aa-000003')).toBe('AA-3');
+    expect(shortStudentNumber('SH-0007')).toBe('SH-7');
+    expect(shortStudentNumber('PTIH-AA-000000')).toBe('AA-0');
+    expect(shortStudentNumber('12345')).toBeNull();
+    expect(shortStudentNumber('OLD/77')).toBeNull();
+  });
+});
 
 describe('office dates', () => {
   it('uses the calendar day in Ethiopia', () => {

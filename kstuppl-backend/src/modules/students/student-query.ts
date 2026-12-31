@@ -18,10 +18,10 @@ export const studentFilterSchema = z.object({
 });
 export type StudentFilters = z.infer<typeof studentFilterSchema>;
 
-/** Finds a student by name, ID number, email or any usual way of writing the phone number. */
+/** Finds a student by name, ID number (also the old long one), email or any usual way of writing the phone number. */
 export function studentSearch(search: string): Prisma.StudentWhereInput {
   const text = { contains: search, mode: 'insensitive' as const };
-  const or: Prisma.StudentWhereInput[] = [{ fullName: text }, { studentNo: text }, { email: text }];
+  const or: Prisma.StudentWhereInput[] = [{ fullName: text }, { studentNo: text }, { previousStudentNo: text }, { email: text }];
   const digits = /^[\d\s()+.\-/]+$/.test(search) ? search.replace(/\D/g, '').replace(/^(00251|251|0)/, '') : '';
   if (digits.length >= 3) or.push({ phone: { contains: digits } });
   return { OR: or };

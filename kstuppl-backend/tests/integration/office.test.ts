@@ -65,7 +65,7 @@ describe('office set-up', () => {
   it('lets the administrator manage branches, programs and payment types', async () => {
     const created = await api.post(`${v1}/admin/branches`).set(bearer(owner)).send({ name: 'Axum', code: 'ax', phone: '0344751234', nextStudentNumber: 501 }).expect(201);
     expect(created.body.data).toMatchObject({ code: 'AX', phone: '251344751234', lastStudentNumber: 500 });
-    expect((await newStudent(owner, { branchId: created.body.data.id })).studentNo).toBe('PTIH-AX-000501');
+    expect((await newStudent(owner, { branchId: created.body.data.id })).studentNo).toBe('AX-501');
     // Numbers that were already given out can never be issued again.
     expect((await api.patch(`${v1}/admin/branches/${created.body.data.id}`).set(bearer(owner)).send({ nextStudentNumber: 10 })).status).toBe(400);
     expect((await api.delete(`${v1}/admin/office/branch/${created.body.data.id}`).set(bearer(owner))).status).toBe(409);
@@ -104,7 +104,7 @@ describe('office set-up', () => {
 describe('registration', () => {
   it('gives every student saved at the same moment a different number', async () => {
     const students = await Promise.all(Array.from({ length: 8 }, (_, i) => newStudent(owner, { fullName: `Parallel ${i}`, branchId: branch('AD') })));
-    expect(students.map((s) => s.studentNo).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `PTIH-AD-00000${i + 1}`));
+    expect(students.map((s) => s.studentNo).sort()).toEqual(Array.from({ length: 8 }, (_, i) => `AD-${i + 1}`));
   });
 
   it('refuses the same person twice, also at the same moment, but allows a shared phone', async () => {

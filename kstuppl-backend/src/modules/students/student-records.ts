@@ -1,21 +1,28 @@
 import type { Prisma } from '@prisma/client';
 import type { Tx } from '../../config/db.js';
 import { invalidState, notFound } from '../../common/errors.js';
-import { getSetting } from '../settings/settings.service.js';
 import { grantEnrollment, revokeEnrollment } from '../learning/enrollments.service.js';
 import type { AuthUser } from '../../common/auth.js';
 
 /** Building blocks shared by staff registration, self-registration, account linking and the import. */
+
+/** A student ID: the branch code and a plain number, short enough to remember, for example SH-125. */
+export const studentNumber = (branchCode: string, n: number) => `${branchCode}-${n}`;
+
+/** The short form of an older ID such as PTIH-SH-000125 (SH-125), or null when it has another shape. */
+export function shortStudentNumber(old: string) {
+  const m = /^(?:[A-Z0-9]+-)?([A-Z0-9]{2,6})-0*(\d{1,9})$/.exec(old.trim().toUpperCase());
+  return m ? studentNumber(m[1], Number(m[2])) : null;
+}
 
 /**
  * Takes the next student number of a branch. The branch row stays locked until the transaction ends,
  * so two students saved at the same moment never share a number and a failed save uses none.
  */
 export async function nextStudentNumber(tx: Tx, branchId: string) {
-  const prefix = await getSetting('office.studentNumberPrefix');
   for (;;) {
     const branch = await tx.branch.update({ where: { id: branchId }, data: { lastStudentNumber: { increment: 1 } }, select: { code: true, lastStudentNumber: true } });
-    const studentNo = `${prefix}-${branch.code}-${String(branch.lastStudentNumber).padStart(6, '0')}`;
+    const studentNo = studentNumber(branch.code, branch.lastStudentNumber);
     // Numbers brought from the previous system may already occupy the next one.
     if (!(await tx.student.findUnique({ where: { studentNo }, select: { id: true } }))) return studentNo;
   }

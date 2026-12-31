@@ -219,7 +219,7 @@ function smsWhere(user: AuthUser, f: SmsFilters): Prisma.SmsMessageWhereInput {
   if (f.search) {
     const text = { contains: f.search, mode: 'insensitive' as const };
     const digits = /^[\d\s()+.\-/]+$/.test(f.search) ? f.search.replace(/\D/g, '').replace(/^(00251|251|0)/, '') : '';
-    and.push({ OR: [{ student: { fullName: text } }, { student: { studentNo: text } }, { body: text }, ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : [])] });
+    and.push({ OR: [{ student: { fullName: text } }, { student: { studentNo: text } }, { student: { previousStudentNo: text } }, { body: text }, ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : [])] });
   }
   return { AND: and };
 }

@@ -325,7 +325,7 @@ async function attendanceOfStudent(studentId: string) {
     where: { registration: { studentId } },
     orderBy: [{ session: { date: 'desc' } }, { session: { startTime: 'desc' } }],
     take: 1000,
-    select: { status: true, note: true, session: { select: { date: true, startTime: true, topic: true, class: { select: { id: true, name: true, program: { select: { name: true } } } } } } },
+    select: { status: true, note: true, checkInAt: true, checkOutAt: true, session: { select: { date: true, startTime: true, topic: true, class: { select: { id: true, name: true, program: { select: { name: true } } } } } } },
   });
   const classes = new Map<string, { classId: string; className: string; program: string; statuses: AttendanceStatus[] }>();
   for (const m of marks) {
@@ -337,7 +337,8 @@ async function attendanceOfStudent(studentId: string) {
   return {
     summary: summarize(marks.map((m) => m.status)),
     classes: [...classes.values()].map(({ statuses, ...c }) => ({ ...c, summary: summarize(statuses) })),
-    recent: marks.slice(0, 30).map((m) => ({ date: toIso(m.session.date), startTime: m.session.startTime, className: m.session.class.name, topic: m.session.topic, status: m.status, note: m.note })),
+    // The history: the latest classes, with the times the student checked in and out themselves.
+    recent: marks.slice(0, 100).map((m) => ({ date: toIso(m.session.date), startTime: m.session.startTime, className: m.session.class.name, topic: m.session.topic, status: m.status, note: m.note, checkInAt: m.checkInAt, checkOutAt: m.checkOutAt })),
   };
 }
 

@@ -122,13 +122,11 @@ async function seedStudentRecords() {
   if (await db.platformSetting.findUnique({ where: { key } })) return;
   const branch = (await db.branch.findUnique({ where: { code: 'ON' } })) ?? (await db.branch.findFirst({ orderBy: { position: 'asc' } }));
   if (!branch) return;
-  const stored = (await db.platformSetting.findUnique({ where: { key: 'office.studentNumberPrefix' } }))?.value;
-  const prefix = typeof stored === 'string' ? stored : 'PTIH';
   const learners = await db.user.findMany({ where: { student: null, roles: { some: { role: 'STUDENT' }, every: { role: 'STUDENT' } } }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, createdAt: true } });
   for (const u of learners) {
     await db.$transaction(async (tx) => {
       const { code, lastStudentNumber } = await tx.branch.update({ where: { id: branch.id }, data: { lastStudentNumber: { increment: 1 } } });
-      await tx.student.create({ data: { studentNo: `${prefix}-${code}-${String(lastStudentNumber).padStart(6, '0')}`, userId: u.id, fullName: u.name, email: u.email, branchId: branch.id, source: 'SELF', registeredAt: u.createdAt } });
+      await tx.student.create({ data: { studentNo: `${code}-${lastStudentNumber}`, userId: u.id, fullName: u.name, email: u.email, branchId: branch.id, source: 'SELF', registeredAt: u.createdAt } });
     });
   }
   await db.platformSetting.create({ data: { key, value: true } });

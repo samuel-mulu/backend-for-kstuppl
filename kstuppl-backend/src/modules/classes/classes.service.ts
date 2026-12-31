@@ -332,7 +332,7 @@ export async function memberCandidates(user: Who, classId: string, search?: stri
       status: { in: LISTED },
       student: {
         branchId: cls.branchId,
-        ...(term ? { OR: [{ fullName: { contains: term, mode: 'insensitive' } }, { studentNo: { contains: term, mode: 'insensitive' } }, { phone: { contains: term.replace(/\D/g, '') || term } }] } : {}),
+        ...(term ? { OR: [{ fullName: { contains: term, mode: 'insensitive' } }, { studentNo: { contains: term, mode: 'insensitive' } }, { previousStudentNo: { contains: term, mode: 'insensitive' } }, { phone: { contains: term.replace(/\D/g, '') || term } }] } : {}),
       },
       classes: { none: { classId } },
     },

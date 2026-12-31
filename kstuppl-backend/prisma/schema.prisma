@@ -1086,6 +1086,8 @@ enum RecordSource {
 model Student {
   id                String                @id @default(uuid()) @db.Uuid
   studentNo         String                @unique
+  /// The ID the student had before IDs became short (PTIH-SH-000125 → SH-125). Still found by search.
+  previousStudentNo String?               @unique
   userId            String?               @unique @db.Uuid
   fullName          String
   /// International format without "+", e.g. 251911223344.

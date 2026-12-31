@@ -20,4 +20,4 @@ export const codeLimiter = make(60 * 60_000, 10, 'Too many codes were requested.
 /** Public forms such as contact and certificate verification. */
 export const formLimiter = make(60 * 60_000, 20, 'Too many submissions. Please try again later.');
 /** General API ceiling per client. */
-export const apiLimiter = make(60_000, 600, 'Too many requests. Please slow down.', true);
+export const apiLimiter = make(60_000, env.API_RATE_LIMIT, 'Too many requests. Please slow down.', true);
