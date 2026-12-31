@@ -44,10 +44,19 @@ const plus = (hhmm: string, minutes: number) => {
 const LATE_AFTER = 10;
 
 /** Today's class meetings of a student, with Check in and Check out. Hidden on days without classes. */
-export function ClassCheckIn({ className }: { className?: string }) {
+export function ClassCheckIn({ className, showEmpty }: { className?: string; /** Say so on days without classes, instead of hiding. */ showEmpty?: boolean }) {
   const t = useTranslations('training.checkIn');
-  const q = useQuery({ queryKey: ['my-check-in'], queryFn: () => api.get<Today>('me/check-in'), refetchInterval: 30_000 });
-  if (!q.data?.items.length) return null;
+  const empty = useTranslations('training.attendance')('noClassesToday');
+  const q = useQuery({ queryKey: ['my-check-in'], queryFn: () => api.get<Today>('me/check-in'), refetchInterval: 60_000 });
+  if (!q.data?.items.length)
+    return showEmpty && q.data ? (
+      <section aria-labelledby="class-check-in" className={className}>
+        <h2 id="class-check-in" className="mb-2 text-[20px] font-bold">
+          {t('title')}
+        </h2>
+        <p className="border border-dashed border-line-strong bg-white px-4 py-6 text-center text-muted">{empty}</p>
+      </section>
+    ) : null;
   return (
     <section aria-labelledby="class-check-in" className={className}>
       <h2 id="class-check-in" className="text-[20px] font-bold">

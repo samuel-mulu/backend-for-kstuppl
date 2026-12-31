@@ -101,7 +101,7 @@
     "reviewCourse": "ኮርስ ከልስ", "continue": "ቀጽል", "start": "ጀምር", "certificate": "ምስክር ወረቐት", "beingUpdated": "ይሕደስ ኣሎ"
   },
   "shell": {
-    "chat": "ዕላል", "library": "ቤት መጻሕፍቲ", "programs": "ፕሮግራማት ስልጠና", "learnerTitle": "ትምህርተይ",
+    "chat": "ዕላል", "attendance": "ምህላው", "library": "ቤት መጻሕፍቲ", "programs": "ፕሮግራማት ስልጠና", "learnerTitle": "ትምህርተይ",
     "overview": "ሓፈሻዊ ትርኢት",
     "myCourses": "ኮርሳተይ",
     "paths": "መስመራት ትምህርቲ",
@@ -301,6 +301,13 @@
     "attendance": {
       "title": "ናተይ ምህላው",
       "lead": "ኣብ ነፍሲ ወከፍ ክፍሊ ብመምህርኩም ይምዝገብ። ብፍቓድ ዝተረፍኩምሉ ክፍሊ ኣይቁጸረልኩምን።",
+      "pageTitle": "ምህላው",
+      "pageLead": "ኣብ ናይ ሎሚ ክፍልታት ምእታውኩም መዝግቡ፣ ታሪኽ ምህላውኩም ድማ ርኣዩ።",
+      "empty": "ክሳብ ሕጂ መዝገብ ምህላው የለን። ድሕሪ ቀዳማይ ክፍሊ ኣብዚ ይርአ።",
+      "noClassesToday": "ሎሚ ክፍሊ የብልኩምን።",
+      "history": "ታሪኽ",
+      "checkedIn": "ዝኣተኹምሉ {time}",
+      "checkedOut": "ዝወጻእኩምሉ {time}",
       "overall": "ብሓፈሻ",
       "classes": "ብክፍሊ",
       "recent": "ናይ ቀረባ እዋን ክፍልታት",

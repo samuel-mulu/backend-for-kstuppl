@@ -85,6 +85,7 @@ const LEARNER: NavGroup[] = [
       { href: '/learning', label: 'Overview', key: 'overview', icon: LayoutDashboard, exact: true },
       { href: '/learning/courses', label: 'My courses', key: 'myCourses', icon: BookOpen },
       { href: '/learning/programs', label: 'Training programs', key: 'programs', icon: Presentation },
+      { href: '/learning/attendance', label: 'Attendance', key: 'attendance', icon: ClipboardCheck },
       { href: '/learning/chat', label: 'Chat', key: 'chat', icon: MessagesSquare },
       { href: '/learning/library', label: 'Library', key: 'library', icon: LibraryBig },
       { href: '/learning/paths', label: 'Learning paths', key: 'paths', icon: Compass },

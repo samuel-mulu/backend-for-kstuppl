@@ -158,7 +158,7 @@ test.describe.serial('classes and timetable', () => {
     await expect(teacher.getByText('Attendance saved')).toBeVisible();
     await expect(today.getByRole('button', { name: 'Attendance', exact: true })).toBeVisible();
 
-    await student.goto('/learning/programs');
+    await student.goto('/learning/attendance');
     const mine = student.getByRole('region', { name: 'My attendance' });
     await expect(mine.getByText('100%')).toBeVisible();
     await expect(mine.getByText('Late').first()).toBeVisible();
@@ -294,6 +294,13 @@ test.describe.serial('classes and timetable', () => {
     await meeting.getByRole('button', { name: 'Check out' }).click();
     await expect(meeting.getByText(/Checked out at \d\d:\d\d/)).toBeVisible();
     await expect(meeting.getByRole('button', { name: /Check (in|out)/ })).toHaveCount(0);
+
+    // The Attendance page has the same card and the history with the times.
+    await student.goto('/learning/attendance');
+    await expect(student.getByRole('region', { name: 'Today’s classes' })).toBeVisible();
+    const history = student.getByRole('list', { name: 'History' });
+    await expect(history.getByRole('listitem').filter({ hasText: 'Check-in practice' })).toContainText(/Checked in \d\d:\d\d · out \d\d:\d\d/);
+    await expect(history.getByRole('listitem').filter({ hasText: 'Check-in practice' })).toContainText('Present');
     await student.setViewportSize({ width: 1280, height: 720 });
 
     await teacher.goto('/instructor/classes');

@@ -69,7 +69,7 @@ test.describe.serial('office workflow', () => {
     await form.getByRole('combobox', { name: /^Program/ }).selectOption({ label: PROGRAM });
     await expect(form.getByText('3 payments of 3,000.00 ETB')).toBeVisible();
     await form.getByRole('button', { name: 'Register student' }).click();
-    await expect(form.getByText('PTIH-AX-000041')).toBeVisible();
+    await expect(form.getByText('AX-41', { exact: true })).toBeVisible();
     await form.getByRole('button', { name: 'Open student' }).click();
 
     const record = admin.getByRole('dialog');

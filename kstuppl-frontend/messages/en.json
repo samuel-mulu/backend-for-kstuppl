@@ -101,7 +101,7 @@
     "reviewCourse": "Review course", "continue": "Continue", "start": "Start", "certificate": "Certificate", "beingUpdated": "Being updated"
   },
   "shell": {
-    "chat": "Chat", "library": "Library", "programs": "Training programs", "learnerTitle": "My learning",
+    "chat": "Chat", "attendance": "Attendance", "library": "Library", "programs": "Training programs", "learnerTitle": "My learning",
     "overview": "Overview",
     "myCourses": "My courses",
     "paths": "Learning paths",
@@ -301,6 +301,13 @@
     "attendance": {
       "title": "My attendance",
       "lead": "Taken by your teacher at each class. Excused sessions do not count against you.",
+      "pageTitle": "Attendance",
+      "pageLead": "Check in to today’s classes and see your attendance history.",
+      "empty": "No attendance yet. It appears here after your first class.",
+      "noClassesToday": "You have no classes today.",
+      "history": "History",
+      "checkedIn": "Checked in {time}",
+      "checkedOut": "out {time}",
       "overall": "Overall",
       "classes": "By class",
       "recent": "Latest classes",

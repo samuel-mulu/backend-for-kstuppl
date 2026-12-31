@@ -41,6 +41,7 @@ export function InformationTab({ s }: { s: StudentDetail }) {
         rows={[
           ['Full name', s.fullName],
           ['Student ID', s.studentNo],
+          ...(s.previousStudentNo ? [['Old student ID', s.previousStudentNo] as [string, string]] : []),
           ['Gender', s.gender && GENDER_LABEL[s.gender]],
           ['Date of birth', s.dateOfBirth && dayText(s.dateOfBirth)],
           ['Nationality', s.nationality],

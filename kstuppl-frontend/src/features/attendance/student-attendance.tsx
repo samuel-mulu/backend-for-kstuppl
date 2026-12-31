@@ -15,7 +15,12 @@ interface Labels {
   none: string;
   status: (s: AttendanceStatus) => string;
   counts: (s: Summary) => string;
+  /** "Checked in 14:03 · out 15:58" */
+  times: (checkIn: string, checkOut: string | null) => string;
 }
+
+/** HH:MM in Addis Ababa time. */
+const clockText = (at: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Addis_Ababa', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
 
 const ENGLISH: Labels = {
   overall: 'Overall attendance',
@@ -24,6 +29,7 @@ const ENGLISH: Labels = {
   none: 'No attendance has been taken for this student yet.',
   status: (s) => ({ PRESENT: 'Present', LATE: 'Late', ABSENT: 'Absent', EXCUSED: 'Excused' })[s],
   counts: (s) => [`${s.present} present`, `${s.late} late`, `${s.absent} absent`, `${s.excused} excused`].join(' · '),
+  times: (i, o) => `Checked in ${clockText(i)}${o ? ` · out ${clockText(o)}` : ''}`,
 };
 
 function AttendanceView({ data, labels }: { data: StudentAttendance; labels: Labels }) {
@@ -66,6 +72,7 @@ function AttendanceView({ data, labels }: { data: StudentAttendance; labels: Lab
                   {r.className}
                   {r.topic && ` · ${r.topic}`}
                 </p>
+                {r.checkInAt && <p className="mt-0.5 text-[13px] tabular-nums text-muted">{labels.times(r.checkInAt, r.checkOutAt)}</p>}
                 {r.note && <p className="mt-0.5 text-[13px] text-muted">{r.note}</p>}
               </div>
               <Badge tone={ATTENDANCE_TONE[r.status]} className="shrink-0">
@@ -87,11 +94,12 @@ export function StudentAttendanceTab({ studentId }: { studentId: string }) {
   return <AttendanceView data={q.data} labels={ENGLISH} />;
 }
 
-/** A student's own attendance, on their Training programs page. Hidden until attendance is taken. */
+/** A student's own attendance and history, on their Attendance page. */
 export function MyAttendance() {
   const t = useTranslations('training.attendance');
   const q = useQuery({ queryKey: ['my-attendance'], queryFn: () => api.get<StudentAttendance | null>('me/attendance') });
-  if (q.isLoading || !q.data?.recent.length) return null;
+  if (q.isLoading) return <LoadingBlock rows={4} />;
+  if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const labels: Labels = {
     overall: t('overall'),
     classes: t('classes'),
@@ -99,6 +107,7 @@ export function MyAttendance() {
     none: '',
     status: (s) => t(`status.${s}`),
     counts: (s) => t('counts', { present: s.present, late: s.late, absent: s.absent, excused: s.excused }),
+    times: (i, o) => [t('checkedIn', { time: clockText(i) }), o ? t('checkedOut', { time: clockText(o) }) : null].filter(Boolean).join(' · '),
   };
   return (
     <section aria-labelledby="my-attendance">
@@ -106,7 +115,7 @@ export function MyAttendance() {
         {t('title')}
       </h2>
       <p className="mb-4 text-[14px] text-muted">{t('lead')}</p>
-      <AttendanceView data={q.data} labels={labels} />
+      {q.data?.recent.length ? <AttendanceView data={q.data} labels={{ ...labels, recent: t('history') }} /> : <p className="border border-dashed border-line-strong bg-white px-4 py-6 text-center text-muted">{t('empty')}</p>}
     </section>
   );
 }

@@ -46,7 +46,7 @@ function hoursText(e: Entry) {
 type Kind = 'branch' | 'payment-type' | 'payment-method' | 'level';
 
 const LISTS: { kind: Kind; path: string; tab: string; add: string; one: string; about: string }[] = [
-  { kind: 'branch', path: 'admin/branches', tab: 'Branches', add: 'Add branch', one: 'branch', about: 'Every student belongs to a branch. Its code is part of the student ID, for example PTIH-SH-000123.' },
+  { kind: 'branch', path: 'admin/branches', tab: 'Branches', add: 'Add branch', one: 'branch', about: 'Every student belongs to a branch. Its code is the first part of the student ID, for example SH-125.' },
   { kind: 'payment-type', path: 'admin/payment-types', tab: 'Payment types', add: 'Add payment type', one: 'payment type', about: 'Choices in the “Payment type” list when staff record a payment.' },
   { kind: 'payment-method', path: 'admin/payment-methods', tab: 'Payment methods', add: 'Add payment method', one: 'payment method', about: 'How money is received, for example cash or a bank.' },
   { kind: 'level', path: 'admin/levels', tab: 'Education levels', add: 'Add level', one: 'level of education', about: 'Choices for a student’s level of education.' },

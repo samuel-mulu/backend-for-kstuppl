@@ -50,7 +50,7 @@ export interface ClassAttendance {
 export interface StudentAttendance {
   summary: Summary;
   classes: { classId: string; className: string; program: string; summary: Summary }[];
-  recent: { date: string; startTime: string; className: string; topic: string | null; status: AttendanceStatus; note: string | null }[];
+  recent: { date: string; startTime: string; className: string; topic: string | null; status: AttendanceStatus; note: string | null; checkInAt: string | null; checkOutAt: string | null }[];
 }
 
 export interface ReportRow extends Summary {

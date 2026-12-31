@@ -101,7 +101,7 @@
     "reviewCourse": "ኮርሱን ይከልሱ", "continue": "ይቀጥሉ", "start": "ይጀምሩ", "certificate": "ሰርተፊኬት", "beingUpdated": "በመዘመን ላይ"
   },
   "shell": {
-    "chat": "ውይይት", "library": "ቤተ መጻሕፍት", "programs": "የስልጠና ፕሮግራሞች", "learnerTitle": "የእኔ ትምህርት",
+    "chat": "ውይይት", "attendance": "መገኘት", "library": "ቤተ መጻሕፍት", "programs": "የስልጠና ፕሮግራሞች", "learnerTitle": "የእኔ ትምህርት",
     "overview": "አጠቃላይ እይታ",
     "myCourses": "ኮርሶቼ",
     "paths": "የትምህርት መስመሮች",
@@ -301,6 +301,13 @@
     "attendance": {
       "title": "የእኔ መገኘት",
       "lead": "በእያንዳንዱ ክፍል በአስተማሪዎ ይመዘገባል። በፈቃድ የቀሩባቸው ክፍሎች አይቆጠሩብዎትም።",
+      "pageTitle": "መገኘት",
+      "pageLead": "በዛሬ ክፍለ ጊዜዎች መግባትዎን ይመዝግቡ፣ የመገኘት ታሪክዎንም ይመልከቱ።",
+      "empty": "እስካሁን የመገኘት መዝገብ የለም። ከመጀመሪያው ክፍለ ጊዜ በኋላ እዚህ ይታያል።",
+      "noClassesToday": "ዛሬ ክፍለ ጊዜ የለዎትም።",
+      "history": "ታሪክ",
+      "checkedIn": "የገቡት {time}",
+      "checkedOut": "የወጡት {time}",
       "overall": "በአጠቃላይ",
       "classes": "በክፍል",
       "recent": "የቅርብ ጊዜ ክፍሎች",

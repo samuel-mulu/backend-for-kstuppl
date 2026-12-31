@@ -114,6 +114,8 @@ export interface PersonalDetails {
 export interface StudentDetail extends PersonalDetails {
   id: string;
   studentNo: string;
+  /** The long ID from before IDs became short, still found by search. */
+  previousStudentNo: string | null;
   fullName: string;
   email: string | null;
   nationalId: string | null;

@@ -52,6 +52,8 @@ export default defineConfig({
       env: {
         NODE_ENV: 'development',
         LOG_LEVEL: 'warn',
+        // Every test browser shares one address, so the per-address request ceiling is raised here.
+        API_RATE_LIMIT: '6000',
         PORT: String(API_PORT),
         DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgresql://kstuppl:local_password@localhost:5432/kstuppl_e2e_test',
         E2E_DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgresql://kstuppl:local_password@localhost:5432/kstuppl_e2e_test',
