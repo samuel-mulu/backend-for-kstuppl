@@ -259,6 +259,29 @@
     "cancelRequest": "ጥያቄውን ሰርዝ",
     "cancelled": "ጥያቄው ተሰርዟል",
     "openCourse": "የኦንላይን ኮርሱን ክፈት",
+    "checkIn": {
+      "title": "የዛሬ ክፍለ ጊዜዎች",
+      "lead": "ክፍሉ ሲጀምር ይግቡ (check in)፣ ሲወጡ ይውጡ (check out)።",
+      "checkIn": "መግባቴን መዝግብ",
+      "checkOut": "መውጣቴን መዝግብ",
+      "opensAt": "መግቢያው በ{time} ይከፈታል",
+      "lateAfter": "ከ{time} በኋላ እንደ መዘግየት ይቆጠራል።",
+      "closed": "መግቢያው ተዘግቷል። ክፍሉ ውስጥ ከነበሩ ለአስተማሪዎ ይንገሩ።",
+      "cancelled": "ይህ ክፍለ ጊዜ ተሰርዟል።",
+      "checkedIn": "በ{time} ገብተዋል",
+      "checkedOut": "በ{time} ወጥተዋል",
+      "byTeacher": "አስተማሪዎ መዝግበውዎታል፦ {status}",
+      "status": {
+        "PRESENT": "ተገኝቷል",
+        "LATE": "ዘግይቷል",
+        "ABSENT": "አልተገኘም",
+        "EXCUSED": "ፈቃድ"
+      },
+      "room": "ክፍል፦ {name}",
+      "online": "በመስመር ላይ",
+      "join": "ክፍሉን ይቀላቀሉ",
+      "failed": "አልተሳካም"
+    },
     "timetable": {
       "title": "የክፍል ፕሮግራሜ",
       "lead": "የዚህ ሳምንት ክፍሎችዎ። አስተማሪዎ የሚያደርጋቸው ለውጦች እዚህ ይታያሉ።",

@@ -7,6 +7,7 @@ import { CourseCover } from '@/components/shared/course-cover';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, PageHeader, Progress, Skeleton, Stat } from '@/components/ui/display';
 import { Markdown } from '@/components/ui/markdown';
+import { ClassCheckIn } from '@/features/attendance/class-check-in';
 import { EnrollmentCard } from '@/features/learner/enrollment-card';
 import { useEnrollments, useMyAnnouncements, useMyCertificates, useMyPaths } from '@/features/learner/queries';
 import { errorMessage } from '@/lib/api/client';
@@ -32,6 +33,7 @@ export default function LearnerHome() {
   return (
     <>
       <PageHeader eyebrow={t('eyebrow')} title={me ? t('welcomeName', { name: me.name.split(' ')[0] }) : t('welcome')} />
+      <ClassCheckIn className="mb-10" />
       {current ? (
         <section className="grid overflow-hidden border border-line bg-white md:grid-cols-[320px_1fr]" aria-labelledby="continue">
           <CourseCover title={current.course.title} src={current.course.thumbnailUrl} category={current.course.primaryCategory?.name} className="md:aspect-auto md:h-full" />

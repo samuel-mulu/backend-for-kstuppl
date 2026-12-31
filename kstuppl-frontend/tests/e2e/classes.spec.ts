@@ -275,4 +275,34 @@ test.describe.serial('classes and timetable', () => {
     await expect(teacher.getByRole('article', { name: `Staff handbook ${stamp}` })).toBeVisible();
     await expect(teacher.getByRole('article', { name: 'Colour theory notes' })).toContainText('Opened once');
   });
+
+  test('the student checks in and out of today’s class on the phone; the teacher sees it on the list', async () => {
+    const now = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Addis_Ababa', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+    const minutes = Number(now.slice(0, 2)) * 60 + Number(now.slice(3, 5));
+    test.skip(minutes < 30 || minutes > 21 * 60 + 30, 'needs a free hour before the 23:00 class');
+    const at = (offset: number) => `${String(Math.floor((minutes + offset) / 60)).padStart(2, '0')}:${String((minutes + offset) % 60).padStart(2, '0')}`;
+    const cls = (await call<{ id: string; name: string }[]>(admin, 'GET', 'admin/classes')).find((c) => c.name === CLASS)!;
+    await call(teacher, 'POST', `classes/${cls.id}/sessions`, { date: todayIso(), startTime: at(5), endTime: at(60), topic: 'Check-in practice' });
+
+    await student.setViewportSize({ width: 390, height: 844 });
+    await student.goto('/learning');
+    const meeting = student.getByRole('region', { name: 'Today’s classes' }).getByRole('listitem', { name: `${CLASS}, ${at(5)}–${at(60)}` });
+    await expect(meeting).toContainText('Check-in practice');
+    await meeting.getByRole('button', { name: 'Check in' }).click();
+    await expect(meeting.getByText(/^Checked in at \d\d:\d\d$/)).toBeVisible();
+    await expect(meeting.getByText('Present', { exact: true })).toBeVisible();
+    await meeting.getByRole('button', { name: 'Check out' }).click();
+    await expect(meeting.getByText(/Checked out at \d\d:\d\d/)).toBeVisible();
+    await expect(meeting.getByRole('button', { name: /Check (in|out)/ })).toHaveCount(0);
+    await student.setViewportSize({ width: 1280, height: 720 });
+
+    await teacher.goto('/instructor/classes');
+    await teacher.getByRole('region', { name: 'Today' }).getByRole('button', { name: 'Take attendance' }).click();
+    const list = teacher.getByRole('dialog', { name: `Attendance: ${CLASS}` });
+    await expect(list.getByText('1 student checked in from their phone.', { exact: false })).toBeVisible();
+    await expect(list.getByText(/Checked in \d\d:\d\d · out \d\d:\d\d \(by the student\)/)).toBeVisible();
+    await expect(list.getByRole('radio', { name: `${STUDENT.name}: Present` })).toBeChecked();
+    await list.getByRole('button', { name: 'Save attendance' }).click();
+    await expect(teacher.getByText('Attendance saved')).toBeVisible();
+  });
 });

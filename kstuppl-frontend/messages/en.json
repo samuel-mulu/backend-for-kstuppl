@@ -259,6 +259,29 @@
     "cancelRequest": "Cancel request",
     "cancelled": "Request cancelled",
     "openCourse": "Open online course",
+    "checkIn": {
+      "title": "Today’s classes",
+      "lead": "Check in when the class starts and check out when you leave.",
+      "checkIn": "Check in",
+      "checkOut": "Check out",
+      "opensAt": "Check-in opens at {time}",
+      "lateAfter": "After {time} it counts as late.",
+      "closed": "Check-in has closed. If you were there, tell your teacher.",
+      "cancelled": "This class is cancelled.",
+      "checkedIn": "Checked in at {time}",
+      "checkedOut": "Checked out at {time}",
+      "byTeacher": "Your teacher marked you: {status}",
+      "status": {
+        "PRESENT": "Present",
+        "LATE": "Late",
+        "ABSENT": "Absent",
+        "EXCUSED": "Excused"
+      },
+      "room": "Room: {name}",
+      "online": "Online",
+      "join": "Join class",
+      "failed": "That did not work"
+    },
     "timetable": {
       "title": "My timetable",
       "lead": "Your classes this week. Changes by your teacher appear here.",

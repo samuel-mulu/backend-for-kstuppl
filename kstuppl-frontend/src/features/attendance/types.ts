@@ -22,6 +22,10 @@ export interface RosterRow {
   note: string | null;
   markedAt: string | null;
   markedBy: string | null;
+  /** The student checked in themselves and nobody has changed the line since. */
+  self: boolean;
+  checkInAt: string | null;
+  checkOutAt: string | null;
 }
 
 export interface SessionAttendance {
@@ -30,6 +34,8 @@ export interface SessionAttendance {
   reason: string | null;
   editableUntil: string | null;
   taken: boolean;
+  /** Students who checked in from their phone. */
+  checkedIn: number;
   students: RosterRow[];
 }
 

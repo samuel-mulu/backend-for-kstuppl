@@ -259,6 +259,29 @@
     "cancelRequest": "ሕቶ ሰርዝ",
     "cancelled": "ሕቶ ተሰሪዙ",
     "openCourse": "ናይ ኦንላይን ኮርስ ክፈት",
+    "checkIn": {
+      "title": "ናይ ሎሚ ክፍልታት",
+      "lead": "ክፍሊ ክጅምር ኣተኹም ኢልኩም መዝግቡ፣ ክትወጹ ከኣ ወጺእና በሉ።",
+      "checkIn": "ምእታወይ መዝግብ",
+      "checkOut": "ምውጻአይ መዝግብ",
+      "opensAt": "ምእታው ብ{time} ይኽፈት",
+      "lateAfter": "ድሕሪ {time} ከም ምድንጓይ ይቑጸር።",
+      "closed": "ምእታው ተዓጽዩ። ኣብ ክፍሊ እንተነርኩም ንመምህርኹም ንገሩ።",
+      "cancelled": "እዚ ክፍሊ ተሰሪዙ።",
+      "checkedIn": "ብ{time} ኣቲኹም",
+      "checkedOut": "ብ{time} ወጺኹም",
+      "byTeacher": "መምህርኹም መዝጊቦምኹም፦ {status}",
+      "status": {
+        "PRESENT": "ተረኺቡ",
+        "LATE": "ደንጒዩ",
+        "ABSENT": "ኣይተረኸበን",
+        "EXCUSED": "ፍቓድ"
+      },
+      "room": "ክፍሊ፦ {name}",
+      "online": "ብመስመር",
+      "join": "ናብ ክፍሊ ተጸንበር",
+      "failed": "ኣይሰለጠን"
+    },
     "timetable": {
       "title": "ናይ ክፍሊ መደበይ",
       "lead": "ናይዚ ሰሙን ክፍልታትኩም። መምህርኩም ዝገብሮም ለውጥታት ኣብዚ ይርኣዩ።",
