@@ -24,14 +24,17 @@ export interface StorageDriver {
   head(key: string): Promise<ObjectInfo | null>;
   /** First bytes of an object, used to verify the real file type. */
   readStart(key: string, bytes: number): Promise<Buffer>;
-  downloadUrl(key: string, fileName: string, contentType: string): Promise<string>;
+  /** A short-lived link. `inline` asks the browser to show the file (PDFs, photos) instead of saving it. */
+  downloadUrl(key: string, fileName: string, contentType: string, inline?: boolean): Promise<string>;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   remove(key: string): Promise<void>;
 }
 
 const URL_TTL_SECONDS = 600;
 const signingSecret = hmac(env.accessSecret, 'kstuppl-storage-signing');
-const disposition = (fileName: string) => `attachment; filename="${fileName.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+/** Only formats browsers show safely are ever sent inline. */
+const INLINE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const disposition = (fileName: string, inline = false) => `${inline ? 'inline' : 'attachment'}; filename="${fileName.replace(/[^\w.\- ]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 
 // ─── Cloudflare R2 (S3-compatible, SigV4 presigned URLs) ───
 class R2Storage implements StorageDriver {
@@ -61,8 +64,8 @@ class R2Storage implements StorageDriver {
     if (!res.ok) throw new AppError(502, 'INTEGRATION_FAILED', `Object storage responded with ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
   }
-  downloadUrl(key: string, fileName: string, contentType: string) {
-    return this.presign('GET', key, { 'response-content-disposition': disposition(fileName), 'response-content-type': contentType });
+  downloadUrl(key: string, fileName: string, contentType: string, inline = false) {
+    return this.presign('GET', key, { 'response-content-disposition': disposition(fileName, inline && INLINE_TYPES.has(contentType)), 'response-content-type': contentType });
   }
   async put(key: string, body: Buffer, contentType: string) {
     const res = await this.client.fetch(this.objectUrl(key), { method: 'PUT', body: new Uint8Array(body), headers: { 'Content-Type': contentType } });
@@ -82,6 +85,8 @@ interface LocalGrant {
   ct: string;
   max?: number;
   fn?: string;
+  /** Show in the browser instead of downloading. */
+  il?: boolean;
 }
 
 export function signLocalGrant(grant: LocalGrant) {
@@ -125,8 +130,8 @@ class LocalStorage implements StorageDriver {
     const data = await readFile(this.path(key));
     return data.subarray(0, bytes);
   }
-  async downloadUrl(key: string, fileName: string, contentType: string) {
-    return this.link({ key, op: 'get', exp: Date.now() + URL_TTL_SECONDS * 1000, ct: contentType, fn: fileName });
+  async downloadUrl(key: string, fileName: string, contentType: string, inline = false) {
+    return this.link({ key, op: 'get', exp: Date.now() + URL_TTL_SECONDS * 1000, ct: contentType, fn: fileName, ...(inline && INLINE_TYPES.has(contentType) ? { il: true } : {}) });
   }
   async put(key: string, body: Buffer, contentType: string) {
     const file = this.path(key);

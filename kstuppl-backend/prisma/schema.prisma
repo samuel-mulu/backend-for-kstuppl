@@ -99,6 +99,17 @@ model User {
   financeVoided       FinanceEntry[]           @relation("FinanceVoider")
   smsSent             SmsMessage[]             @relation("SmsSender")
   smsTemplates        SmsTemplate[]
+  classesTaught       ClassGroup[]             @relation("ClassTeacher")
+  attendanceMarked    AttendanceMark[]         @relation("AttendanceMarker")
+  timeEntries         TimeEntry[]              @relation("TimeEntryOwner")
+  timeEntriesRecorded TimeEntry[]              @relation("TimeEntryRecorder")
+  timeEntriesVoided   TimeEntry[]              @relation("TimeEntryVoider")
+  chatMessages        ChatMessage[]            @relation("ChatSender")
+  chatDeleted         ChatMessage[]            @relation("ChatDeleter")
+  chatReads           ConversationRead[]
+  directChatsA        Conversation[]           @relation("DirectA")
+  directChatsB        Conversation[]           @relation("DirectB")
+  libraryItems        LibraryItem[]
 
   @@index([staffBranchId])
 }
@@ -234,6 +245,7 @@ model Category {
   primaryFor  Course[]          @relation("CoursePrimaryCategory")
   interests   LearnerInterest[]
   paths       LearningPath[]
+  library     LibraryItem[]
 
   @@index([parentId, position])
 }
@@ -257,14 +269,15 @@ model EducationLevel {
 }
 
 model Subject {
-  id         String    @id @default(uuid()) @db.Uuid
+  id         String        @id @default(uuid()) @db.Uuid
   name       String
-  slug       String    @unique
-  categoryId String?   @db.Uuid
-  isActive   Boolean   @default(true)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  category   Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  slug       String        @unique
+  categoryId String?       @db.Uuid
+  isActive   Boolean       @default(true)
+  createdAt  DateTime      @default(now()) @db.Timestamptz(3)
+  category   Category?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   courses    Course[]
+  library    LibraryItem[]
 
   @@unique([categoryId, name])
   @@index([categoryId])
@@ -278,6 +291,7 @@ model Language {
   isActive   Boolean          @default(true)
   courses    Course[]
   learners   LearnerProfile[]
+  library    LibraryItem[]
 }
 
 // ───────────────────────────── Courses & curriculum ─────────────────────────────
@@ -471,6 +485,8 @@ enum MediaPurpose {
   LESSON_RESOURCE
   SUBMISSION_ATTACHMENT
   CERTIFICATE_PDF
+  CHAT_ATTACHMENT
+  LIBRARY_FILE
 }
 
 enum MediaStatus {
@@ -496,6 +512,8 @@ model MediaAsset {
   resource        LessonResource?
   submissionFile  SubmissionFile?
   certificate     Certificate?
+  chatMessage     ChatMessage?
+  libraryItem     LibraryItem?
 
   @@index([ownerId, purpose])
 }
@@ -1000,12 +1018,23 @@ model Branch {
   isActive          Boolean          @default(true)
   /// Last student number issued in this branch; incremented atomically when a student is saved.
   lastStudentNumber Int              @default(0)
+  /// Working days for the staff time clock, 1 = Monday … 7 = Sunday.
+  workDays          Int[]            @default([1, 2, 3, 4, 5, 6])
+  /// Office hours as "HH:MM", used to flag late arrival and early leave.
+  workStart         String           @default("08:30")
+  workEnd           String           @default("17:30")
+  /// Minutes after the start (or before the end) that are not yet counted as late (or early).
+  graceMinutes      Int              @default(10)
   createdAt         DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
   staff             User[]           @relation("BranchStaff")
   students          Student[]
   payments          StudentPayment[]
   financeEntries    FinanceEntry[]
+  rooms             Room[]
+  classes           ClassGroup[]
+  timeEntries       TimeEntry[]
+  conversation      Conversation?
 }
 
 /// A training programme students register for at the office, optionally backed by an online course.
@@ -1027,6 +1056,8 @@ model TrainingProgram {
   updatedAt            DateTime              @updatedAt @db.Timestamptz(3)
   course               Course?               @relation(fields: [courseId], references: [id], onDelete: Restrict)
   registrations        ProgramRegistration[]
+  classes              ClassGroup[]
+  library              LibraryItem[]
 
   @@index([courseId])
 }
@@ -1146,6 +1177,8 @@ model ProgramRegistration {
   breaks           RegistrationBreak[]
   payments         StudentPayment[]
   orders           Order[]
+  classes          ClassMember[]
+  attendance       AttendanceMark[]
 
   // A partial unique index (one open registration per student and programme) is created in SQL.
   @@index([studentId])
@@ -1360,4 +1393,295 @@ model PlatformSetting {
   updatedById String?  @db.Uuid
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
   updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+// ───────────────────────────── Classes and timetable ─────────────────────────────
+
+/// A classroom of a branch, so two classes are never booked into it at the same time.
+model Room {
+  id        String         @id @default(uuid()) @db.Uuid
+  branchId  String         @db.Uuid
+  name      String
+  capacity  Int?
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+  branch    Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  classes   ClassGroup[]
+  slots     ClassSlot[]
+  sessions  ClassSession[]
+
+  @@unique([branchId, name])
+}
+
+/// A group of students of one programme at one branch, taught by one teacher. ("Class" is avoided as a name.)
+model ClassGroup {
+  id           String          @id @default(uuid()) @db.Uuid
+  name         String
+  programId    String          @db.Uuid
+  branchId     String          @db.Uuid
+  teacherId    String          @db.Uuid
+  mode         LearningMode    @default(IN_PERSON)
+  roomId       String?         @db.Uuid
+  /// Video meeting link for online and hybrid classes.
+  meetingUrl   String?
+  startsOn     DateTime        @db.Date
+  endsOn       DateTime?       @db.Date
+  isActive     Boolean         @default(true)
+  notes        String?
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @db.Timestamptz(3)
+  program      TrainingProgram @relation(fields: [programId], references: [id], onDelete: Restrict)
+  branch       Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  teacher      User            @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  room         Room?           @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  members      ClassMember[]
+  slots        ClassSlot[]
+  sessions     ClassSession[]
+  conversation Conversation?
+  library      LibraryItem[]
+
+  @@index([branchId, isActive])
+  @@index([teacherId, isActive])
+  @@index([programId])
+}
+
+/// A student in a class, through their programme registration (status, breaks and payments stay there).
+model ClassMember {
+  id             String              @id @default(uuid()) @db.Uuid
+  classId        String              @db.Uuid
+  registrationId String              @db.Uuid
+  addedAt        DateTime            @default(now()) @db.Timestamptz(3)
+  class          ClassGroup          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  registration   ProgramRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, registrationId])
+  @@index([registrationId])
+}
+
+/// The weekly pattern of a class: every Monday 08:30–10:00, for example. Times are Ethiopia time.
+model ClassSlot {
+  id        String         @id @default(uuid()) @db.Uuid
+  classId   String         @db.Uuid
+  /// 1 = Monday … 7 = Sunday.
+  weekday   Int
+  startTime String
+  endTime   String
+  /// Subject or topic taught in this slot.
+  title     String?
+  /// Another room than the class's usual one.
+  roomId    String?        @db.Uuid
+  class     ClassGroup     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  room      Room?          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  sessions  ClassSession[]
+
+  @@index([classId])
+}
+
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+  DONE
+}
+
+/// One real meeting. Only created when needed (cancelled, moved, an extra meeting, attendance); the
+/// weekly pattern fills the other dates. `slotId` + `originalDate` name the weekly occurrence it replaces.
+model ClassSession {
+  id           String        @id @default(uuid()) @db.Uuid
+  classId      String        @db.Uuid
+  slotId       String?       @db.Uuid
+  originalDate DateTime?     @db.Date
+  date         DateTime      @db.Date
+  startTime    String
+  endTime      String
+  roomId       String?       @db.Uuid
+  status       SessionStatus @default(SCHEDULED)
+  topic        String?
+  note         String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  class        ClassGroup    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  slot         ClassSlot?    @relation(fields: [slotId], references: [id], onDelete: SetNull)
+  room         Room?         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  attendance AttendanceMark[]
+
+  @@unique([slotId, originalDate])
+  @@index([classId, date])
+  @@index([date])
+}
+
+// ─── Student attendance ───
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  EXCUSED
+}
+
+/// One student's attendance at one session. Changes are kept in the audit log.
+model AttendanceMark {
+  id             String              @id @default(uuid()) @db.Uuid
+  sessionId      String              @db.Uuid
+  registrationId String              @db.Uuid
+  status         AttendanceStatus
+  note           String?
+  markedById     String?             @db.Uuid
+  markedAt       DateTime            @default(now()) @db.Timestamptz(3)
+  session        ClassSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  registration   ProgramRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  markedBy       User?               @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, registrationId])
+  @@index([registrationId])
+}
+
+// ─── Staff time clock ───
+
+enum TimePunch {
+  CHECK_IN
+  BREAK_START
+  BREAK_END
+  CHECK_OUT
+}
+
+enum PunchSource {
+  SELF
+  MANUAL
+}
+
+/// One punch of the staff time clock. Mistakes are fixed by voiding a punch and adding another,
+/// never by changing one, so the log always shows what happened.
+model TimeEntry {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @db.Uuid
+  branchId     String      @db.Uuid
+  /// The office day the punch belongs to.
+  workDate     DateTime    @db.Date
+  kind         TimePunch
+  at           DateTime    @db.Timestamptz(3)
+  source       PunchSource @default(SELF)
+  ipAddress    String?
+  userAgent    String?
+  /// Who added a MANUAL punch, and why.
+  recordedById String?     @db.Uuid
+  reason       String?
+  voidedAt     DateTime?   @db.Timestamptz(3)
+  voidedById   String?     @db.Uuid
+  voidReason   String?
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  user         User        @relation("TimeEntryOwner", fields: [userId], references: [id], onDelete: Cascade)
+  branch       Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  recordedBy   User?       @relation("TimeEntryRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+  voidedBy     User?       @relation("TimeEntryVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, workDate])
+  @@index([branchId, workDate])
+}
+
+// ─── Chat ───
+
+enum ConversationKind {
+  CLASS
+  BRANCH
+  DIRECT
+}
+
+/// A chat. Who belongs is worked out from the data each time, never copied: a class chat holds the
+/// class's teacher and students, a branch chat the branch's staff and teachers, a direct chat two people.
+model Conversation {
+  id            String             @id @default(uuid()) @db.Uuid
+  kind          ConversationKind
+  classId       String?            @unique @db.Uuid
+  branchId      String?            @unique @db.Uuid
+  /// The two people of a direct chat, the smaller id first.
+  userAId       String?            @db.Uuid
+  userBId       String?            @db.Uuid
+  lastMessageAt DateTime?          @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  class         ClassGroup?        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  branch        Branch?            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  userA         User?              @relation("DirectA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB         User?              @relation("DirectB", fields: [userBId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+  reads         ConversationRead[]
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+}
+
+/// When someone last read a chat, for unread counts. It also marks staff who opened a class chat,
+/// so they hear about new messages there.
+model ConversationRead {
+  conversationId String       @db.Uuid
+  userId         String       @db.Uuid
+  lastReadAt     DateTime     @db.Timestamptz(3)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @db.Uuid
+  senderId       String       @db.Uuid
+  body           String       @default("")
+  assetId        String?      @unique @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  /// Removed messages stay as "Message removed"; their text and file are gone.
+  deletedAt      DateTime?    @db.Timestamptz(3)
+  deletedById    String?      @db.Uuid
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation("ChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+  deletedBy      User?        @relation("ChatDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+  asset          MediaAsset?  @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([senderId, createdAt])
+}
+
+// ───────────────────────────── Digital library ─────────────────────────────
+
+/// Who may open a library item. Programme and class items follow registrations and class lists.
+enum LibraryAudience {
+  ALL
+  STAFF
+  PROGRAM
+  CLASS
+}
+
+/// A book, document or link in the digital library. Files live in object storage (LIBRARY_FILE).
+model LibraryItem {
+  id          String           @id @default(uuid()) @db.Uuid
+  title       String
+  author      String?
+  description String           @default("")
+  kind        ResourceKind
+  assetId     String?          @unique @db.Uuid
+  url         String?
+  categoryId  String?          @db.Uuid
+  subjectId   String?          @db.Uuid
+  languageId  String?          @db.Uuid
+  audience    LibraryAudience  @default(ALL)
+  programId   String?          @db.Uuid
+  classId     String?          @db.Uuid
+  isPublished Boolean          @default(true)
+  downloads   Int              @default(0)
+  createdById String           @db.Uuid
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+  asset       MediaAsset?      @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  category    Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  subject     Subject?         @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  language    Language?        @relation(fields: [languageId], references: [id], onDelete: SetNull)
+  program     TrainingProgram? @relation(fields: [programId], references: [id], onDelete: Restrict)
+  class       ClassGroup?      @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdBy   User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([audience, isPublished, createdAt])
+  @@index([programId])
+  @@index([classId])
 }

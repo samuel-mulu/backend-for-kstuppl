@@ -36,3 +36,11 @@ export const dateSchema = z
   .refine((v) => !Number.isNaN(toDate(v).getTime()) && toIso(toDate(v)) === v && v >= '1900-01-01' && v < '2200-01-01', 'This date does not exist');
 export const pastOrToday = dateSchema.refine((v) => v <= today(), 'This date is in the future');
 export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use a month such as 2026-01');
+
+/** A clock time such as 08:30, as used by timetables and office hours. */
+export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 08:30');
+/** The moment a clock time is reached on an office day (Ethiopia is UTC+3 all year). */
+export const atOffice = (iso: string, time: string) => new Date(`${iso}T${time}:00.000+03:00`);
+const clockInOffice = new Intl.DateTimeFormat('en-GB', { timeZone: OFFICE_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** The office clock time of a moment, such as 08:30. */
+export const officeClock = (at: Date) => clockInOffice.format(at);

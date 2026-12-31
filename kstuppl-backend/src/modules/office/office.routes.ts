@@ -3,13 +3,14 @@ import { ApiRouter, idParams, uuid } from '../../common/http.js';
 import { requireAnyPermission } from '../../common/auth.js';
 import { OFFICE_PERMISSIONS } from '../../common/permissions.js';
 import { phoneSchema } from '../../common/phone.js';
+import { clockTime } from '../../common/dates.js';
 import * as office from './office.service.js';
 
 const name = z.string().trim().min(2).max(120);
 const money = z.number().int().min(0).max(1_000_000_000);
 const position = z.number().int().min(0).max(1000).optional();
 const isActive = z.boolean().optional();
-const branch = z.object({
+const branchFields = z.object({
   name,
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,6}$/, 'Use 2 to 6 letters or digits, for example SH'),
   phone: phoneSchema.nullable().optional(),
@@ -17,7 +18,19 @@ const branch = z.object({
   position,
   isActive,
   nextStudentNumber: z.number().int().min(1).max(999_999_999).optional(),
+  workDays: z
+    .array(z.number().int().min(1).max(7))
+    .max(7)
+    .transform((days) => [...new Set(days)].sort())
+    .optional(),
+  workStart: clockTime.optional(),
+  workEnd: clockTime.optional(),
+  graceMinutes: z.number().int().min(0).max(120).optional(),
 });
+const hoursInOrder = (b: { workStart?: string; workEnd?: string }) => !b.workStart || !b.workEnd || b.workEnd > b.workStart;
+const hoursMessage = { message: 'The work day must end after it starts', path: ['workEnd'] };
+const branch = branchFields.refine(hoursInOrder, hoursMessage);
+const branchPatch = branchFields.partial().refine(hoursInOrder, hoursMessage);
 const program = z.object({
   name,
   description: z.string().trim().max(2000).optional(),
@@ -43,7 +56,7 @@ export const officeRoutes = new ApiRouter('Office setup')
   })
   .get('/admin/branches', { summary: 'Branches', ...manage }, () => office.listBranches())
   .post('/admin/branches', { summary: 'Create a branch', ...manage, body: branch }, ({ user, body }) => office.createBranch(user.id, body))
-  .patch('/admin/branches/:id', { summary: 'Update a branch', ...manage, params: idParams, body: branch.partial() }, ({ user, params, body }) => office.updateBranch(user.id, params.id, body))
+  .patch('/admin/branches/:id', { summary: 'Update a branch', ...manage, params: idParams, body: branchPatch }, ({ user, params, body }) => office.updateBranch(user.id, params.id, body))
   .get('/admin/programs', { summary: 'Training programs with student counts', ...manage }, () => office.listPrograms())
   .post('/admin/programs', { summary: 'Create a training program', ...manage, body: program }, ({ user, body }) => office.createProgram(user.id, body))
   .patch('/admin/programs/:id', { summary: 'Update a training program', ...manage, params: idParams, body: program.partial() }, ({ user, params, body }) => office.updateProgram(user.id, params.id, body))

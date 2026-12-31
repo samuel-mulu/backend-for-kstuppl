@@ -45,6 +45,11 @@ export interface BranchInput {
   position?: number;
   isActive?: boolean;
   nextStudentNumber?: number;
+  /** Staff time clock: working days (1 = Monday), office hours and grace minutes. */
+  workDays?: number[];
+  workStart?: string;
+  workEnd?: string;
+  graceMinutes?: number;
 }
 
 export async function listBranches() {
@@ -69,6 +74,8 @@ export async function updateBranch(actorId: string, id: string, { nextStudentNum
       }
     }
     const row = await tx.branch.update({ where: { id }, data: input });
+    // A change to only one end of the day is checked against the other end already saved.
+    if (row.workEnd <= row.workStart) throw badRequest('The work day must end after it starts');
     await audit({ actorId, action: 'branch.update', entityType: 'Branch', entityId: id, metadata: { ...input, ...(nextStudentNumber === undefined ? {} : { nextStudentNumber }) } }, tx);
     return row;
   });

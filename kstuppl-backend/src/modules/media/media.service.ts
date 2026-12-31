@@ -17,11 +17,17 @@ const DOCUMENTS = [
   'text/csv',
   ...IMAGE,
 ];
+/** Library books may also be e-books. */
+const BOOKS = [...DOCUMENTS, 'application/epub+zip'];
 
 export const UPLOAD_RULES: Record<Exclude<MediaPurpose, 'CERTIFICATE_PDF'>, { types: string[]; maxBytes: number; roles?: ('INSTRUCTOR' | 'ADMIN' | 'SUPER_ADMIN')[] }> = {
   COURSE_THUMBNAIL: { types: IMAGE, maxBytes: 5 * 1024 * 1024, roles: ['INSTRUCTOR', 'ADMIN', 'SUPER_ADMIN'] },
   LESSON_RESOURCE: { types: DOCUMENTS, maxBytes: env.MAX_UPLOAD_MB * 1024 * 1024, roles: ['INSTRUCTOR', 'ADMIN', 'SUPER_ADMIN'] },
   SUBMISSION_ATTACHMENT: { types: DOCUMENTS, maxBytes: env.MAX_UPLOAD_MB * 1024 * 1024 },
+  /** Photos and documents sent in a chat. Who may see one is checked by the chat, file by file. */
+  CHAT_ATTACHMENT: { types: DOCUMENTS, maxBytes: Math.min(10, env.MAX_UPLOAD_MB) * 1024 * 1024 },
+  /** Books and documents of the digital library. Who may open one is checked by the library. */
+  LIBRARY_FILE: { types: BOOKS, maxBytes: env.LIBRARY_MAX_MB * 1024 * 1024, roles: ['INSTRUCTOR', 'ADMIN', 'SUPER_ADMIN'] },
 };
 
 /** Magic numbers for binary formats; text formats are accepted when they contain no NUL bytes. */
@@ -31,7 +37,7 @@ function matchesType(start: Buffer, contentType: string) {
   if (contentType === 'image/png') return hex.startsWith('89504e470d0a1a0a');
   if (contentType === 'image/jpeg') return hex.startsWith('ffd8ff');
   if (contentType === 'image/webp') return start.subarray(0, 4).toString('latin1') === 'RIFF' && start.subarray(8, 12).toString('latin1') === 'WEBP';
-  if (contentType === 'application/zip' || contentType.includes('openxmlformats')) return hex.startsWith('504b0304');
+  if (contentType === 'application/zip' || contentType === 'application/epub+zip' || contentType.includes('openxmlformats')) return hex.startsWith('504b0304');
   if (contentType.startsWith('text/')) return !start.includes(0);
   return false;
 }
@@ -75,9 +81,9 @@ export async function completeUpload(user: AuthUser, assetId: string) {
 
 /** Removes an upload that is not attached to anything yet. */
 export async function discardUpload(user: AuthUser, assetId: string) {
-  const asset = await db.mediaAsset.findUnique({ where: { id: assetId }, include: { resource: true, submissionFile: true, courseThumbnail: true, pathThumbnail: true, certificate: true } });
+  const asset = await db.mediaAsset.findUnique({ where: { id: assetId }, include: { resource: true, submissionFile: true, courseThumbnail: true, pathThumbnail: true, certificate: true, chatMessage: true, libraryItem: true } });
   if (!asset || asset.ownerId !== user.id) throw notFound('Upload');
-  if (asset.resource || asset.submissionFile || asset.courseThumbnail || asset.pathThumbnail || asset.certificate) throw invalidState('This file is in use');
+  if (asset.resource || asset.submissionFile || asset.courseThumbnail || asset.pathThumbnail || asset.certificate || asset.chatMessage || asset.libraryItem) throw invalidState('This file is in use');
   await storage.remove(asset.storageKey).catch(() => undefined);
   await db.mediaAsset.delete({ where: { id: assetId } });
 }

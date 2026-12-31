@@ -30,6 +30,11 @@ import { studentPaymentRoutes } from './modules/student-payments/student-payment
 import { smsRoutes } from './modules/sms/sms.routes.js';
 import { accountingRoutes } from './modules/accounting/accounting.routes.js';
 import { realtimeRoutes } from './modules/realtime/realtime.routes.js';
+import { classRoutes } from './modules/classes/classes.routes.js';
+import { attendanceRoutes } from './modules/attendance/attendance.routes.js';
+import { timeClockRoutes } from './modules/timeclock/timeclock.routes.js';
+import { chatRoutes } from './modules/chat/chat.routes.js';
+import { libraryRoutes } from './modules/library/library.routes.js';
 
 export function createApp() {
   const app = express();
@@ -80,7 +85,7 @@ export function createApp() {
   app.use('/api/v1', apiLimiter, express.json({ limit: '1mb' }));
 
   const api = Router();
-  for (const routes of [authRoutes, userRoutes, peopleRoutes, taxonomyRoutes, courseRoutes, curriculumRoutes, mediaRoutes, pathRoutes, learningRoutes, assessmentRoutes, assignmentRoutes, commerceRoutes, certificateRoutes, engagementRoutes, adminRoutes, officeRoutes, studentRoutes, studentPaymentRoutes, smsRoutes, accountingRoutes, realtimeRoutes]) {
+  for (const routes of [authRoutes, userRoutes, peopleRoutes, taxonomyRoutes, courseRoutes, curriculumRoutes, mediaRoutes, pathRoutes, learningRoutes, assessmentRoutes, assignmentRoutes, commerceRoutes, certificateRoutes, engagementRoutes, adminRoutes, officeRoutes, studentRoutes, studentPaymentRoutes, smsRoutes, accountingRoutes, classRoutes, attendanceRoutes, timeClockRoutes, chatRoutes, libraryRoutes, realtimeRoutes]) {
     api.use(routes);
   }
   app.use('/api/v1', api);

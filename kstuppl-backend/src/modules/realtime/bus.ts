@@ -1,7 +1,7 @@
 import type { AuthUser } from '../../common/auth.js';
 
 /** What changed. Browsers answer by reloading that data through the protected API. */
-export type LiveTopic = 'students' | 'payments' | 'sms' | 'finance' | 'notifications';
+export type LiveTopic = 'students' | 'payments' | 'sms' | 'finance' | 'notifications' | 'classes' | 'attendance' | 'timeclock' | 'chat';
 export interface LiveEvent {
   topic: LiveTopic;
   /** Staff of this branch and staff of every branch are told. */

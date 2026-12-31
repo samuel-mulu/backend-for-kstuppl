@@ -57,6 +57,8 @@ const schema = z
     R2_SECRET_ACCESS_KEY: optional,
     R2_BUCKET: optional,
     MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(25),
+    /** Largest book or document in the digital library. */
+    LIBRARY_MAX_MB: z.coerce.number().int().min(1).max(200).default(50),
     YOUTUBE_API_KEY: optional,
     CHAPA_SECRET_KEY: optional,
     CHAPA_WEBHOOK_SECRET: optional,

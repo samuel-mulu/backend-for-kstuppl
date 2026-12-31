@@ -7,7 +7,7 @@ import { contentDisposition, localStorageDriver, readLocalGrant, storage } from 
 import * as media from './media.service.js';
 
 const uploadBody = z.object({
-  purpose: z.enum(['COURSE_THUMBNAIL', 'LESSON_RESOURCE', 'SUBMISSION_ATTACHMENT']),
+  purpose: z.enum(['COURSE_THUMBNAIL', 'LESSON_RESOURCE', 'SUBMISSION_ATTACHMENT', 'CHAT_ATTACHMENT', 'LIBRARY_FILE']),
   fileName: z.string().trim().min(1).max(200),
   contentType: z.string().trim().max(150),
   sizeBytes: z.number().int().min(1),
@@ -31,7 +31,7 @@ const router = new ApiRouter('Media')
 
 // Local development storage: signed upload and download endpoints that mirror R2 presigned URLs.
 if (env.STORAGE_DRIVER === 'local') {
-  router.router.put('/storage/local/:token', express.raw({ type: () => true, limit: `${env.MAX_UPLOAD_MB}mb` }), async (req, res) => {
+  router.router.put('/storage/local/:token', express.raw({ type: () => true, limit: `${Math.max(env.MAX_UPLOAD_MB, env.LIBRARY_MAX_MB)}mb` }), async (req, res) => {
     const grant = readLocalGrant(String(req.params.token), 'put');
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError(400, 'VALIDATION_FAILED', 'Empty upload');
@@ -44,7 +44,7 @@ if (env.STORAGE_DRIVER === 'local') {
     const data = await localStorageDriver!.read(grant.key).catch(() => {
       throw notFound('File');
     });
-    res.set({ 'Content-Type': grant.ct, 'Content-Disposition': contentDisposition(grant.fn ?? 'file'), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.set({ 'Content-Type': grant.ct, 'Content-Disposition': contentDisposition(grant.fn ?? 'file', grant.il), 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
     res.send(data);
   });
 }

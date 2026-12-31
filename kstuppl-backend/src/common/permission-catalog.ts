@@ -22,6 +22,9 @@ export const PERMISSIONS = {
   'accounting.manage': 'Record other income and expenses and view the finance report',
   'sms.send': 'Send text messages to students and view the SMS history',
   'sms.manage': 'Edit and switch automatic SMS messages',
+  'classes.manage': 'Manage rooms, classes, class students and the weekly timetable',
+  'attendance.manage': 'Take and correct student attendance, correct staff check-in times, and see attendance reports',
+  'library.manage': 'Add, change, publish and remove items in the digital library',
 } as const;
 
 export const SUPER_ADMIN_ONLY = {
@@ -36,8 +39,8 @@ export const ADMIN_ASSIGNABLE = Object.keys(PERMISSIONS) as (keyof typeof PERMIS
 export const DEFAULT_ADMIN_PERMISSIONS: (keyof typeof PERMISSIONS)[] = ADMIN_ASSIGNABLE.filter((p) => p !== 'finance.refund');
 
 /** Only permissions whose data is limited by branch may be given to the Registrar & Cashier role. */
-export const REGISTRAR_ASSIGNABLE: (keyof typeof PERMISSIONS)[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send'];
+export const REGISTRAR_ASSIGNABLE: (keyof typeof PERMISSIONS)[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send', 'classes.manage', 'attendance.manage'];
 export const DEFAULT_REGISTRAR_PERMISSIONS: (keyof typeof PERMISSIONS)[] = ['students.manage', 'payments.record', 'sms.send'];
 
 /** Anyone holding one of these works in the office and may choose from its lists. */
-export const OFFICE_PERMISSIONS: Permission[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send', 'sms.manage', 'office.manage', 'accounting.manage', 'finance.view', 'admins.manage'];
+export const OFFICE_PERMISSIONS: Permission[] = ['students.manage', 'payments.record', 'payments.void', 'sms.send', 'sms.manage', 'office.manage', 'accounting.manage', 'finance.view', 'admins.manage', 'classes.manage', 'attendance.manage'];
