@@ -40,6 +40,12 @@ import {
   Wallet,
   X,
   type LucideIcon,
+  CalendarDays,
+  School,
+  Clock,
+  UserRoundCheck,
+  MessagesSquare,
+  LibraryBig,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -52,6 +58,7 @@ import type { Me, Role } from '@/lib/api/types';
 import { adminHome, hasPermission, hasRole, useMe, usesAdmin } from '@/lib/auth/use-session';
 import { LiveUpdates } from '@/lib/live/live-updates';
 import { cn } from '@/lib/utils/format';
+import { ChatBadge } from './chat-badge';
 import { NotificationBell } from './notification-bell';
 import { UserMenu } from './user-menu';
 
@@ -78,6 +85,8 @@ const LEARNER: NavGroup[] = [
       { href: '/learning', label: 'Overview', key: 'overview', icon: LayoutDashboard, exact: true },
       { href: '/learning/courses', label: 'My courses', key: 'myCourses', icon: BookOpen },
       { href: '/learning/programs', label: 'Training programs', key: 'programs', icon: Presentation },
+      { href: '/learning/chat', label: 'Chat', key: 'chat', icon: MessagesSquare },
+      { href: '/learning/library', label: 'Library', key: 'library', icon: LibraryBig },
       { href: '/learning/paths', label: 'Learning paths', key: 'paths', icon: Compass },
       { href: '/learning/assessments', label: 'Assessments', key: 'assessments', icon: ListChecks },
       { href: '/learning/certificates', label: 'Certificates', key: 'certificates', icon: Award },
@@ -99,6 +108,10 @@ const INSTRUCTOR: NavGroup[] = [
   {
     items: [
       { href: '/instructor', label: 'Overview', icon: LayoutDashboard, exact: true },
+      { href: '/instructor/classes', label: 'My classes', icon: CalendarDays },
+      { href: '/instructor/time-clock', label: 'Time clock', icon: Clock },
+      { href: '/instructor/chat', label: 'Chat', icon: MessagesSquare },
+      { href: '/instructor/library', label: 'Library', icon: LibraryBig },
       { href: '/instructor/courses', label: 'My courses', icon: BookMarked },
       { href: '/instructor/submissions', label: 'Grading queue', icon: ClipboardCheck },
       { href: '/instructor/analytics', label: 'Analytics', icon: BarChart3 },
@@ -116,12 +129,24 @@ const INSTRUCTOR: NavGroup[] = [
 ];
 
 const ADMIN: NavGroup[] = [
-  { title: 'Overview', items: [{ href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'reports.view' }] },
+  {
+    title: 'Overview',
+    items: [
+      { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'reports.view' },
+      { href: '/admin/time-clock', label: 'My time clock', icon: Clock },
+      { href: '/admin/chat', label: 'Chat', icon: MessagesSquare },
+      { href: '/admin/library', label: 'Library', icon: LibraryBig },
+    ],
+  },
   {
     title: 'Office',
     items: [
       { href: '/admin/students', label: 'Students', icon: IdCard, permission: ['students.manage', 'payments.record', 'sms.send'] },
       { href: '/admin/student-payments', label: 'Student payments', icon: Wallet, permission: ['payments.record', 'payments.void', 'accounting.manage'] },
+      { href: '/admin/classes', label: 'Classes', icon: School, permission: ['classes.manage', 'attendance.manage'] },
+      { href: '/admin/timetable', label: 'Timetable', icon: CalendarDays, permission: ['classes.manage', 'attendance.manage'] },
+      { href: '/admin/attendance', label: 'Student attendance', icon: ClipboardCheck, permission: 'attendance.manage' },
+      { href: '/admin/staff-attendance', label: 'Staff attendance', icon: UserRoundCheck, permission: 'attendance.manage' },
       { href: '/admin/sms', label: 'SMS', icon: MessageSquare, permission: ['sms.send', 'sms.manage'] },
       { href: '/admin/programs', label: 'Programs', icon: Presentation, permission: 'office.manage' },
       { href: '/admin/office', label: 'Office setup', icon: Building2, permission: 'office.manage' },
@@ -194,6 +219,14 @@ const ACCOUNT: NavGroup[] = [
     ],
   },
 ];
+
+/** Each part of the site has its own chat page, so the menu around it stays the same. */
+function chatHref(area: Area, me: Me) {
+  if (area === 'admin') return '/admin/chat';
+  if (area === 'instructor') return '/instructor/chat';
+  if (area === 'learner') return '/learning/chat';
+  return usesAdmin(me) ? '/admin/chat' : hasRole(me, 'INSTRUCTOR') ? '/instructor/chat' : '/learning/chat';
+}
 
 const NAV: Record<Area, NavGroup[]> = { learner: LEARNER, instructor: INSTRUCTOR, admin: ADMIN, account: ACCOUNT };
 const TITLE: Record<Area, string> = { learner: 'My learning', instructor: 'Instructor studio', admin: 'Administration', account: 'Account' };
@@ -328,6 +361,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
             <Logo />
           </div>
           <div className="ml-auto flex items-center gap-1">
+            <ChatBadge href={chatHref(area, me)} />
             <NotificationBell />
             <UserMenu me={me} />
           </div>

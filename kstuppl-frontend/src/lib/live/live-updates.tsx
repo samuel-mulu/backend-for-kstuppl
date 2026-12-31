@@ -3,6 +3,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { Socket } from 'socket.io-client';
+import { ATTENDANCE_KEYS, CLASS_KEYS } from '@/features/classes/keys';
+import { CHAT_KEYS } from '@/features/chat/types';
+import { TIMECLOCK_KEYS } from '@/features/timeclock/types';
 import { api } from '@/lib/api/client';
 
 /** Which cached data each kind of change makes out of date. */
@@ -13,6 +16,10 @@ const KEYS: Record<string, string[]> = {
   finance: ['finance', 'finance-report'],
   // Students are told about approvals and payments with a notification, so their own pages follow it.
   notifications: ['notifications', 'my-training', 'enrollments'],
+  classes: CLASS_KEYS,
+  timeclock: TIMECLOCK_KEYS,
+  chat: CHAT_KEYS,
+  attendance: ATTENDANCE_KEYS,
 };
 const POLL_MS = 60_000;
 const RETRY_MS = 30_000;

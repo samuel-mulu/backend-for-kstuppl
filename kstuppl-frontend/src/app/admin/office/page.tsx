@@ -29,6 +29,19 @@ interface Entry {
   nextStudentNumber?: number;
   students?: number;
   staff?: number;
+  workDays?: number[];
+  workStart?: string;
+  workEnd?: string;
+  graceMinutes?: number;
+}
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Mon–Sat 08:30–17:30, for the branch list. */
+function hoursText(e: Entry) {
+  if (!e.workDays?.length) return 'No working days';
+  const days = e.workDays;
+  const run = days.length > 2 && days.every((d, i) => i === 0 || d === days[i - 1] + 1);
+  return `${run ? `${WEEKDAYS[days[0] - 1]}–${WEEKDAYS[days.at(-1)! - 1]}` : days.map((d) => WEEKDAYS[d - 1]).join(', ')} ${e.workStart}–${e.workEnd}`;
 }
 type Kind = 'branch' | 'payment-type' | 'payment-method' | 'level';
 
@@ -98,6 +111,7 @@ function EntryList({ list }: { list: (typeof LISTS)[number] }) {
               <Th>Name</Th>
               {branch && <Th>Code</Th>}
               {branch && <Th className="hidden md:table-cell">Phone</Th>}
+              {branch && <Th className="hidden xl:table-cell">Working hours</Th>}
               {branch && <Th className="hidden text-right lg:table-cell">Next student number</Th>}
               {list.kind === 'payment-type' && <Th className="hidden md:table-cell">Effect</Th>}
               <Th className="text-right">{branch || list.kind === 'level' ? 'Students' : 'Times used'}</Th>
@@ -120,6 +134,7 @@ function EntryList({ list }: { list: (typeof LISTS)[number] }) {
                   </Td>
                   {branch && <Td className="font-mono text-[14px]">{e.code}</Td>}
                   {branch && <Td className="hidden whitespace-nowrap md:table-cell">{phoneText(e.phone)}</Td>}
+                  {branch && <Td className="hidden whitespace-nowrap text-muted xl:table-cell">{hoursText(e)}</Td>}
                   {branch && <Td className="hidden text-right tabular-nums lg:table-cell">{e.nextStudentNumber}</Td>}
                   {list.kind === 'payment-type' && <Td className="hidden text-muted md:table-cell">{e.purpose && PURPOSE_LABEL[e.purpose]}</Td>}
                   <Td className="text-right tabular-nums">{e.students ?? e.used}</Td>
@@ -161,6 +176,10 @@ function EntryDialog({ list, entry: e, onClose }: { list: (typeof LISTS)[number]
     purpose: e?.purpose ?? ('PROGRAM_FEE' as Purpose),
     position: String(e?.position ?? 0),
     isActive: e?.isActive ?? true,
+    workDays: e?.workDays ?? [1, 2, 3, 4, 5, 6],
+    workStart: e?.workStart ?? '08:30',
+    workEnd: e?.workEnd ?? '17:30',
+    grace: String(e?.graceMinutes ?? 10),
   });
   const set = (patch: Partial<typeof f>) => setF({ ...f, ...patch });
   const m = useMutation({
@@ -172,7 +191,18 @@ function EntryDialog({ list, entry: e, onClose }: { list: (typeof LISTS)[number]
         isActive: f.isActive,
         ...(type ? { purpose: f.purpose } : {}),
         // The number only moves forward, so it is sent only when someone changed it.
-        ...(branch ? { code: f.code.trim().toUpperCase(), phone: f.phone.trim() || null, address: f.address.trim() || null, ...(next !== e?.nextStudentNumber ? { nextStudentNumber: next } : {}) } : {}),
+        ...(branch
+          ? {
+              code: f.code.trim().toUpperCase(),
+              phone: f.phone.trim() || null,
+              address: f.address.trim() || null,
+              ...(next !== e?.nextStudentNumber ? { nextStudentNumber: next } : {}),
+              workDays: f.workDays,
+              workStart: f.workStart,
+              workEnd: f.workEnd,
+              graceMinutes: Number(f.grace) || 0,
+            }
+          : {}),
       };
       return e ? api.patch(`${list.path}/${e.id}`, body) : api.post(list.path, body);
     },
@@ -235,6 +265,39 @@ function EntryDialog({ list, entry: e, onClose }: { list: (typeof LISTS)[number]
             <Field label="Address" optional error={fe.address}>
               {(p) => <Input {...p} value={f.address} onChange={(x) => set({ address: x.target.value })} maxLength={300} />}
             </Field>
+            <fieldset className="space-y-3 border border-line p-4">
+              <legend className="px-1 text-[14px] font-semibold">Working hours</legend>
+              <p className="text-[13px] text-muted">Office staff of this branch are expected on these days and hours. Check-ins after the start, plus the grace minutes, count as late.</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Working days">
+                {WEEKDAYS.map((label, i) => {
+                  const day = i + 1;
+                  const on = f.workDays.includes(day);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => set({ workDays: on ? f.workDays.filter((d) => d !== day) : [...f.workDays, day].sort() })}
+                      className={on ? 'h-10 min-w-12 rounded-[2px] border border-jade bg-jade px-3 text-[14px] font-semibold text-white' : 'h-10 min-w-12 rounded-[2px] border border-line-strong bg-white px-3 text-[14px] font-semibold text-ink hover:border-jade'}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {fe.workDays && <p className="text-[13px] font-medium text-danger">{fe.workDays}</p>}
+              <div className="flex flex-wrap gap-4">
+                <Field label="Starts" error={fe.workStart}>
+                  {(p) => <Input {...p} type="time" value={f.workStart} onChange={(x) => set({ workStart: x.target.value })} className="w-[140px]" />}
+                </Field>
+                <Field label="Ends" error={fe.workEnd}>
+                  {(p) => <Input {...p} type="time" value={f.workEnd} onChange={(x) => set({ workEnd: x.target.value })} className="w-[140px]" />}
+                </Field>
+                <Field label="Grace minutes" error={fe.graceMinutes}>
+                  {(p) => <Input {...p} type="number" min={0} max={120} value={f.grace} onChange={(x) => set({ grace: x.target.value })} className="w-28" />}
+                </Field>
+              </div>
+            </fieldset>
           </>
         )}
         <Field label="Order in lists" hint="Lower numbers come first" error={fe.position}>

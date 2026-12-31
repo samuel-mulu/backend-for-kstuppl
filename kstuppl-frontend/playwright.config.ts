@@ -38,6 +38,7 @@ export default defineConfig({
   projects: [
     { name: 'workflow', testMatch: /workflow\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...(channel === 'chromium' ? {} : { channel }) } },
     { name: 'office', testMatch: /office\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...(channel === 'chromium' ? {} : { channel }) } },
+    { name: 'classes', testMatch: /classes\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...(channel === 'chromium' ? {} : { channel }) } },
     { name: 'responsive', testMatch: /responsive\.spec\.ts/, dependencies: ['workflow', 'office'], use: { ...(channel === 'chromium' ? {} : { channel }) } },
   ],
   webServer: [

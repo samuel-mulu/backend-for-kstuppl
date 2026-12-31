@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ColumnChart } from '@/components/charts/column-chart';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, LoadingBlock, PageHeader, Stat } from '@/components/ui/display';
+import { TimeClockCard } from '@/features/timeclock/time-clock-card';
 import { api, errorMessage } from '@/lib/api/client';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
 import { money, plural } from '@/lib/utils/format';
@@ -42,6 +43,9 @@ export default function AdminOverview() {
             )
           }
         />
+        <div className="mb-8 max-w-2xl">
+          <TimeClockCard historyHref="/admin/time-clock" />
+        </div>
       </>
     );
   }
@@ -60,6 +64,9 @@ export default function AdminOverview() {
   return (
     <>
       <PageHeader eyebrow="Administration" title="Overview" description="Live platform figures. Trends cover the last 30 days (UTC)." />
+      <div className="mb-8 max-w-2xl">
+        <TimeClockCard historyHref="/admin/time-clock" />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Learners" value={n(d.people.byRole.STUDENT)} hint={`${plural(d.people.newLast30Days, 'new account')} in 30 days`} />

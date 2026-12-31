@@ -8,6 +8,7 @@ import { ColumnChart } from '@/components/charts/column-chart';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, Stat, StatusBadge } from '@/components/ui/display';
 import { NewCourseDialog } from '@/features/instructor/new-course-dialog';
+import { TimeClockCard } from '@/features/timeclock/time-clock-card';
 import { useInstructorAnalytics, useReviewQueue } from '@/features/instructor/queries';
 import type { InstructorCourseRow } from '@/features/instructor/types';
 import { api, errorMessage } from '@/lib/api/client';
@@ -45,6 +46,10 @@ export default function InstructorHome() {
           </Button>
         }
       />
+
+      <div className="mb-8 max-w-2xl">
+        <TimeClockCard historyHref="/instructor/time-clock" />
+      </div>
 
       {stats.error ? (
         <ErrorState message={errorMessage(stats.error)} onRetry={() => stats.refetch()} />

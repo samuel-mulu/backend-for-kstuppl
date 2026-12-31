@@ -2,7 +2,7 @@
 
 import { FileUp, Loader2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { errorMessage, uploadFile } from '@/lib/api/client';
+import { errorMessage, uploadFile, type UploadPurpose } from '@/lib/api/client';
 import { cn, fileSize } from '@/lib/utils/format';
 
 export interface UploadedFile {
@@ -21,7 +21,7 @@ export function FileUpload({
   disabled,
   className,
 }: {
-  purpose: 'COURSE_THUMBNAIL' | 'LESSON_RESOURCE' | 'SUBMISSION_ATTACHMENT';
+  purpose: Exclude<UploadPurpose, 'CHAT_ATTACHMENT'>;
   accept?: string;
   hint?: string;
   multiple?: boolean;

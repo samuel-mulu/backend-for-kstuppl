@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Badge, Card, CardHeader, ErrorState, LoadingBlock, PageHeader, Progress } from '@/components/ui/display';
 import { Table, TBody, Td, Tr } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
+import { MyAttendance } from '@/features/attendance/student-attendance';
+import { MyTimetable } from '@/features/classes/my-timetable';
 import { canPayOnline, PayOnline, usePaymentsAvailable } from '@/features/learner/pay-online';
 import { DetailsForm, JoinProgram, useMyTraining, usePublicOffice } from '@/features/learner/training';
 import { birr, dayText, monthText, ReceiptButton, STUDY_TONE } from '@/features/office/shared';
@@ -67,6 +69,8 @@ function Record({ student: s, programs, children }: { student: MyStudent; progra
           </div>
         ))}
       </dl>
+      <MyTimetable />
+      <MyAttendance />
       <section>
         <h2 className="mb-4 text-[20px] font-bold">{t('myPrograms')}</h2>
         {s.registrations.length ? (

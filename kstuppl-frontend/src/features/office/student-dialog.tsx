@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/naviga
 import { useToast } from '@/components/ui/toast';
 import { api, errorMessage } from '@/lib/api/client';
 import { hasPermission, useMe } from '@/lib/auth/use-session';
+import { StudentAttendanceTab } from '@/features/attendance/student-attendance';
 import { LoginResultNotice } from './login-result';
 import { PaymentDialog } from './payment-form';
 import { AddProgramDialog, ProgressDialog, TermsDialog } from './program-form';
@@ -33,6 +34,7 @@ export function StudentDialog({ id, onClose }: { id: string; onClose: () => void
   const s = q.data;
   const manages = hasPermission(me, 'students.manage');
   const records = hasPermission(me, 'payments.record');
+  const attendance = manages || hasPermission(me, 'attendance.manage');
   const close = () => setAction(null);
 
   return (
@@ -96,6 +98,7 @@ export function StudentDialog({ id, onClose }: { id: string; onClose: () => void
               <TabsTrigger value="payments">Payments ({s.payments.length})</TabsTrigger>
               <TabsTrigger value="online">Online courses</TabsTrigger>
               <TabsTrigger value="sms">SMS</TabsTrigger>
+              {attendance && <TabsTrigger value="attendance">Attendance</TabsTrigger>}
               {manages && <TabsTrigger value="history">History</TabsTrigger>}
             </TabsList>
             <TabsContent value="info">
@@ -112,6 +115,9 @@ export function StudentDialog({ id, onClose }: { id: string; onClose: () => void
             </TabsContent>
             <TabsContent value="sms">
               <MessagesTab s={s} />
+            </TabsContent>
+            <TabsContent value="attendance">
+              <StudentAttendanceTab studentId={id} />
             </TabsContent>
             <TabsContent value="history">
               <HistoryTab id={id} />

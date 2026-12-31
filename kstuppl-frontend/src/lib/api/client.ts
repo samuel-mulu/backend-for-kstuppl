@@ -99,8 +99,22 @@ export function errorMessage(err: unknown) {
 }
 
 /** Uploads a file: request a signed target, send the bytes, then confirm and validate on the server. */
-export async function uploadFile(file: File, purpose: 'COURSE_THUMBNAIL' | 'LESSON_RESOURCE' | 'SUBMISSION_ATTACHMENT', onProgress?: (percent: number) => void) {
-  const contentType = file.type || 'application/octet-stream';
+/** Some systems give no type for less common files (Windows and e-books, for example). */
+const TYPE_BY_EXTENSION: Record<string, string> = {
+  pdf: 'application/pdf',
+  epub: 'application/epub+zip',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  csv: 'text/csv',
+  txt: 'text/plain',
+  zip: 'application/zip',
+};
+
+export type UploadPurpose = 'COURSE_THUMBNAIL' | 'LESSON_RESOURCE' | 'SUBMISSION_ATTACHMENT' | 'CHAT_ATTACHMENT' | 'LIBRARY_FILE';
+
+export async function uploadFile(file: File, purpose: UploadPurpose, onProgress?: (percent: number) => void) {
+  const contentType = file.type || TYPE_BY_EXTENSION[file.name.split('.').pop()?.toLowerCase() ?? ''] || 'application/octet-stream';
   const { asset, upload } = await api.post<{ asset: { id: string }; upload: { method: 'PUT'; url: string; headers: Record<string, string>; via: 'api' | 'direct' } }>('media/uploads', {
     purpose,
     fileName: file.name,
