@@ -25,4 +25,7 @@ export const attendanceRoutes = new ApiRouter('Attendance')
   .get('/admin/attendance/report/export', { summary: 'Attendance report as a CSV file', auth: 'user', query: report, raw: true }, async ({ user, query, res }) => {
     sendCsv(res, 'attendance', await attendance.exportReport(user, query));
   })
-  .get('/me/attendance', { summary: 'My attendance', auth: 'user' }, ({ user }) => attendance.myAttendance(user)).router;
+  .get('/me/attendance', { summary: 'My attendance', auth: 'user' }, ({ user }) => attendance.myAttendance(user))
+  .get('/me/check-in', { summary: 'Today’s class meetings I can check in and out of', auth: 'user' }, ({ user }) => attendance.myCheckIns(user))
+  .post('/me/check-in', { summary: 'Check in to a class meeting today', auth: 'user', status: 200, body: z.object({ classId: uuid, sessionId: uuid.nullable().optional(), slotId: uuid.nullable().optional() }) }, ({ user, body }) => attendance.checkIn(user, body))
+  .post('/me/check-out', { summary: 'Check out of a class meeting today', auth: 'user', status: 200, body: z.object({ sessionId: uuid }) }, ({ user, body }) => attendance.checkOut(user, body.sessionId)).router;

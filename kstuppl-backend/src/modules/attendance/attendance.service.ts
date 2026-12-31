@@ -3,14 +3,18 @@ import { db } from '../../config/db.js';
 import { audit } from '../../common/audit.js';
 import { branchScope, can, type AuthUser } from '../../common/auth.js';
 import { badRequest, forbidden, invalidState, notFound } from '../../common/errors.js';
-import { addDays, daysBetween, toDate, toIso, today } from '../../common/dates.js';
+import { addDays, daysBetween, officeClock, toDate, toIso, today } from '../../common/dates.js';
 import { publish, type LiveEvent } from '../realtime/bus.js';
-import { LISTED } from '../classes/classes.service.js';
+import { LISTED, occurrences, sessionOfSlot, type Occurrence } from '../classes/classes.service.js';
 
 /**
  * Student attendance. The teacher (or attendance staff of the branch) marks each student of a
  * session once; the list can be corrected later, and every change goes to the audit log. A
  * session with attendance counts as held (status DONE).
+ *
+ * Students may also check in and out themselves from their phone during the meeting. That fills in
+ * their own line of the list (Present, or Late after the start); the teacher still saves the list,
+ * which marks everyone else and can change any line.
  */
 
 type Who = Pick<AuthUser, 'id' | 'roles' | 'staffBranchId'>;
@@ -78,7 +82,7 @@ function editBlock(session: { date: Date; status: string }, who: { asStaff: bool
 async function roster(classId: string, sessionId: string) {
   const [members, marks] = await Promise.all([
     db.classMember.findMany({ where: { classId, registration: { status: { in: LISTED } } }, select: { registrationId: true } }),
-    db.attendanceMark.findMany({ where: { sessionId }, select: { registrationId: true, status: true, note: true, markedAt: true, markedBy: { select: { name: true } } } }),
+    db.attendanceMark.findMany({ where: { sessionId }, select: { registrationId: true, status: true, note: true, markedAt: true, markedById: true, checkInAt: true, checkOutAt: true, markedBy: { select: { name: true } } } }),
   ]);
   const current = new Set(members.map((m) => m.registrationId));
   const ids = [...new Set([...current, ...marks.map((m) => m.registrationId)])];
@@ -87,7 +91,21 @@ async function roster(classId: string, sessionId: string) {
   return registrations
     .map((r) => {
       const mark = byId.get(r.id);
-      return { registrationId: r.id, studentNo: r.student.studentNo, fullName: r.student.fullName, userId: r.student.userId, inClass: current.has(r.id), status: mark?.status ?? null, note: mark?.note ?? null, markedAt: mark?.markedAt ?? null, markedBy: mark?.markedBy?.name ?? null };
+      return {
+        registrationId: r.id,
+        studentNo: r.student.studentNo,
+        fullName: r.student.fullName,
+        userId: r.student.userId,
+        inClass: current.has(r.id),
+        status: mark?.status ?? null,
+        note: mark?.note ?? null,
+        markedAt: mark?.markedAt ?? null,
+        markedBy: mark?.markedBy?.name ?? null,
+        /** The student checked in themselves and nobody has changed their line since. */
+        self: Boolean(mark && r.student.userId && mark.markedById === r.student.userId),
+        checkInAt: mark?.checkInAt ?? null,
+        checkOutAt: mark?.checkOutAt ?? null,
+      };
     })
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
 }
@@ -102,7 +120,9 @@ export async function sessionAttendance(user: Who, sessionId: string) {
     canEdit: !block,
     reason: block?.message ?? null,
     editableUntil: asStaff ? null : addDays(date, TEACHER_EDIT_DAYS),
-    taken: students.some((s) => s.status),
+    // Check-ins alone do not make a list: it is taken once the teacher or the office saves it.
+    taken: session.status === 'DONE',
+    checkedIn: students.filter((s) => s.checkInAt).length,
     students: students.map(({ userId: _, ...s }) => s),
   };
 }
@@ -138,7 +158,7 @@ export async function saveAttendance(user: Who, sessionId: string, marks: MarkIn
       await audit(
         {
           actorId: user.id,
-          action: students.some((s) => s.status) ? 'attendance.correct' : 'attendance.take',
+          action: session.status === 'DONE' ? 'attendance.correct' : 'attendance.take',
           entityType: 'ClassSession',
           entityId: sessionId,
           metadata: { classId: session.classId, date: toIso(session.date), changes: changes.map((c) => ({ registrationId: c.registrationId, from: c.before.status, to: c.status })) },
@@ -151,6 +171,117 @@ export async function saveAttendance(user: Who, sessionId: string, marks: MarkIn
   const events: LiveEvent[] = [{ topic: 'attendance', branchId: session.class.branchId }, { topic: 'attendance', userId: session.class.teacherId }, ...[...new Set(told)].map((userId) => ({ topic: 'attendance' as const, userId }))];
   publish(...events, { topic: 'classes', branchId: session.class.branchId }, { topic: 'classes', userId: session.class.teacherId });
   return { saved: changes.length, ...(await sessionAttendance(user, sessionId)) };
+}
+
+// ─── Students checking in themselves ───
+
+/** Check-in opens this many minutes before the start; after the start plus LATE_AFTER it counts as late. */
+export const CHECK_IN_OPENS = 15;
+export const LATE_AFTER = 10;
+/** Check-out stays open this many minutes after the end. */
+export const CHECK_OUT_CLOSES = 30;
+
+const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const clock = (total: number) => {
+  const m = Math.min(Math.max(total, 0), 23 * 60 + 59);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** The student's class places: one registration per class, while it is running. */
+async function myPlaces(userId: string, classId?: string) {
+  const rows = await db.classMember.findMany({ where: { ...(classId ? { classId } : {}), registration: { status: { in: LISTED }, student: { userId } } }, select: { classId: true, registrationId: true } });
+  return new Map(rows.map((r) => [r.classId, r.registrationId]));
+}
+
+interface OwnMark {
+  sessionId: string;
+  registrationId: string;
+  status: AttendanceStatus;
+  markedById: string | null;
+  checkInAt: Date | null;
+  checkOutAt: Date | null;
+}
+
+function meetingView(o: Occurrence, mark: OwnMark | undefined, userId: string, now: string) {
+  const opensAt = clock(minutes(o.startTime) - CHECK_IN_OPENS);
+  const checkOutUntil = clock(minutes(o.endTime) + CHECK_OUT_CLOSES);
+  const live = o.status !== 'CANCELLED';
+  return {
+    sessionId: o.sessionId,
+    slotId: o.slotId,
+    classId: o.classId,
+    className: o.className,
+    teacher: o.teacher.name,
+    mode: o.mode,
+    meetingUrl: o.meetingUrl,
+    room: o.room?.name ?? null,
+    startTime: o.startTime,
+    endTime: o.endTime,
+    title: o.title,
+    status: o.status,
+    opensAt,
+    checkOutUntil,
+    mark: mark ? { status: mark.status, checkInAt: mark.checkInAt, checkOutAt: mark.checkOutAt, byTeacher: mark.markedById !== userId } : null,
+    canCheckIn: live && !mark && now >= opensAt && now <= o.endTime,
+    canCheckOut: live && Boolean(mark?.checkInAt && !mark.checkOutAt) && now <= checkOutUntil,
+  };
+}
+
+/** Today's meetings of the student's classes, with what they may do now. */
+export async function myCheckIns(user: Who) {
+  const date = today();
+  const now = officeClock(new Date());
+  const places = await myPlaces(user.id);
+  if (!places.size) return { date, now, items: [] };
+  const meetings = await occurrences({ id: { in: [...places.keys()] } }, date, date);
+  const sessionIds = meetings.map((m) => m.sessionId).filter((id): id is string => Boolean(id));
+  const marks = sessionIds.length
+    ? await db.attendanceMark.findMany({ where: { sessionId: { in: sessionIds }, registrationId: { in: [...places.values()] } }, select: { sessionId: true, registrationId: true, status: true, markedById: true, checkInAt: true, checkOutAt: true } })
+    : [];
+  const markOf = (m: Occurrence) => marks.find((k) => k.sessionId === m.sessionId && k.registrationId === places.get(m.classId));
+  return { date, now, items: meetings.map((m) => meetingView(m, markOf(m), user.id, now)) };
+}
+
+function tellClass(cls: { branchId: string; teacherId: string }, userId: string) {
+  publish({ topic: 'attendance', branchId: cls.branchId }, { topic: 'attendance', userId: cls.teacherId }, { topic: 'attendance', userId });
+}
+
+/** A student checks in to one of today's meetings: Present, or Late after the start plus LATE_AFTER minutes. */
+export async function checkIn(user: Who, input: { classId: string; sessionId?: string | null; slotId?: string | null }) {
+  const registrationId = (await myPlaces(user.id, input.classId)).get(input.classId);
+  if (!registrationId) throw notFound('Class');
+  const date = today();
+  const now = officeClock(new Date());
+  const meeting = (await occurrences({ id: input.classId }, date, date)).find((o) => (input.sessionId ? o.sessionId === input.sessionId : !o.sessionId && o.slotId === input.slotId));
+  if (!meeting) throw notFound('Class meeting today');
+  if (meeting.status === 'CANCELLED') throw invalidState('This class was cancelled');
+  const opensAt = clock(minutes(meeting.startTime) - CHECK_IN_OPENS);
+  if (now < opensAt) throw invalidState(`Check-in opens at ${opensAt}`);
+  if (now > meeting.endTime) throw invalidState('This class has ended. Ask your teacher to mark you.');
+
+  const sessionId = meeting.sessionId ?? (await sessionOfSlot(meeting.classId, meeting.slotId!, date)).id;
+  const status: AttendanceStatus = minutes(now) > minutes(meeting.startTime) + LATE_AFTER ? 'LATE' : 'PRESENT';
+  const created = await db.attendanceMark.createMany({ data: [{ sessionId, registrationId, status, markedById: user.id, checkInAt: new Date() }], skipDuplicates: true });
+  if (!created.count) throw invalidState('You are already on the attendance list of this class');
+  const cls = await db.classGroup.findUniqueOrThrow({ where: { id: meeting.classId }, select: { branchId: true, teacherId: true } });
+  tellClass(cls, user.id);
+  return myCheckIns(user);
+}
+
+/** A student checks out after checking in, until CHECK_OUT_CLOSES minutes after the end. */
+export async function checkOut(user: Who, sessionId: string) {
+  const mark = await db.attendanceMark.findFirst({
+    where: { sessionId, registration: { student: { userId: user.id } } },
+    select: { id: true, checkInAt: true, checkOutAt: true, session: { select: { date: true, endTime: true, status: true, class: { select: { branchId: true, teacherId: true } } } } },
+  });
+  if (!mark) throw notFound('Check-in');
+  if (!mark.checkInAt) throw invalidState('Your teacher marked you on the list, so there is nothing to check out of');
+  if (mark.checkOutAt) throw invalidState('You already checked out');
+  const until = clock(minutes(mark.session.endTime) + CHECK_OUT_CLOSES);
+  if (toIso(mark.session.date) !== today() || officeClock(new Date()) > until) throw invalidState('Check-out for this class has closed');
+  await db.attendanceMark.update({ where: { id: mark.id }, data: { checkOutAt: new Date() } });
+  tellClass(mark.session.class, user.id);
+  return myCheckIns(user);
 }
 
 // ─── Reports ───

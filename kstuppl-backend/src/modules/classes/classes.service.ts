@@ -593,7 +593,14 @@ export async function studentUserIds(classId: string) {
 /** Turns one meeting of the weekly pattern into a real session (idempotent), so it can be changed or marked. */
 export async function ensureSession(user: Who, classId: string, slotId: string, date: string) {
   // Attendance staff open sessions too, to take attendance; this changes nothing else.
-  const { cls } = await classFor(user, classId, true);
+  await classFor(user, classId, true);
+  return sessionOfSlot(classId, slotId, date);
+}
+
+/** The real session of one weekly meeting, created when first needed. Callers check who may ask. */
+export async function sessionOfSlot(classId: string, slotId: string, date: string) {
+  const cls = await db.classGroup.findUnique({ where: { id: classId }, select: { mode: true, roomId: true, startsOn: true, endsOn: true } });
+  if (!cls) throw notFound('Class');
   const slot = await db.classSlot.findFirst({ where: { id: slotId, classId }, select: { id: true, weekday: true, startTime: true, endTime: true, roomId: true } });
   if (!slot) throw notFound('Timetable time');
   if (weekdayOf(date) !== slot.weekday) throw badRequest(`This class meets on ${WEEKDAYS[slot.weekday]}, not on ${date}`);
@@ -649,10 +656,11 @@ export async function addSession(user: Who, classId: string, input: Required<Pic
 }
 
 export async function updateSession(user: Who, sessionId: string, input: SessionInput) {
-  const session = await db.classSession.findUnique({ where: { id: sessionId } });
+  const session = await db.classSession.findUnique({ where: { id: sessionId }, include: { _count: { select: { attendance: true } } } });
   if (!session) throw notFound('Session');
   const { cls } = await classFor(user, session.classId);
-  if (session.status === 'DONE' && (input.status || input.date || input.startTime || input.endTime || input.roomId !== undefined)) throw invalidState('Attendance was taken for this session, so it can no longer be moved or cancelled');
+  // Students who checked in themselves count as attendance too.
+  if ((session.status === 'DONE' || session._count.attendance > 0) && (input.status || input.date || input.startTime || input.endTime || input.roomId !== undefined)) throw invalidState('Attendance was taken (or students checked in) for this session, so it can no longer be moved or cancelled');
   const next = {
     date: input.date ?? toIso(session.date),
     startTime: input.startTime ?? session.startTime,

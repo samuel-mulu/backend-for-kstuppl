@@ -1520,7 +1520,8 @@ enum AttendanceStatus {
   EXCUSED
 }
 
-/// One student's attendance at one session. Changes are kept in the audit log.
+/// One student's attendance at one session. Changes are kept in the audit log. A student who checks
+/// in from their phone creates their own mark (markedById is then their account).
 model AttendanceMark {
   id             String              @id @default(uuid()) @db.Uuid
   sessionId      String              @db.Uuid
@@ -1529,6 +1530,9 @@ model AttendanceMark {
   note           String?
   markedById     String?             @db.Uuid
   markedAt       DateTime            @default(now()) @db.Timestamptz(3)
+  /// When the student checked in and out themselves.
+  checkInAt      DateTime?           @db.Timestamptz(3)
+  checkOutAt     DateTime?           @db.Timestamptz(3)
   session        ClassSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   registration   ProgramRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
   markedBy       User?               @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: SetNull)
