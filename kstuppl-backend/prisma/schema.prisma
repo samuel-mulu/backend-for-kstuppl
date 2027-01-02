@@ -897,6 +897,11 @@ model Refund {
   requestedById     String       @db.Uuid
   processedById     String?      @db.Uuid
   providerReference String?
+  /// Sent to Chapa as Idempotency-Key. Kept while the outcome is unknown, so a retry cannot refund twice;
+  /// cleared when Chapa refuses, so the next attempt is a new request.
+  idempotencyKey    String?      @unique
+  /// When the refund was last sent to Chapa.
+  submittedAt       DateTime?    @db.Timestamptz(3)
   decisionNote      String?
   failureReason     String?
   createdAt         DateTime     @default(now()) @db.Timestamptz(3)

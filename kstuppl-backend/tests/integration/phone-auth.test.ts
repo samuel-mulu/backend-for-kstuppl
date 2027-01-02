@@ -221,16 +221,16 @@ describe('when text messages are switched off', () => {
 describe('Chapa and email for phone accounts', () => {
   it('starts a Chapa payment with the local phone number when there is no email', async () => {
     const before = env.CHAPA_SECRET_KEY;
-    env.CHAPA_SECRET_KEY = 'CHASECK_TEST-unit';
+    env.CHAPA_SECRET_KEY = 'CHAPA_TEST_unit';
     let sent: Record<string, unknown> = {};
     const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       sent = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ status: 'success', data: { checkout_url: 'https://checkout.chapa.co/x' } }), { status: 200 });
+      return new Response(JSON.stringify({ status: 'success', data: { checkout_url: 'https://checkout.chapa.global/x' } }), { status: 200 });
     });
     try {
-      await initializeTransaction({ txRef: 'KS-T', amountMinor: 1000, currency: 'ETB', email: null, phone: '251911223344', firstName: 'A', lastName: 'B', title: 't', description: 'd', callbackUrl: 'http://x/c', returnUrl: 'http://x/r' });
-      expect(sent).toMatchObject({ phone_number: '0911223344', amount: '10.00' });
-      expect(sent).not.toHaveProperty('email');
+      await initializeTransaction({ txRef: 'KS-T', idempotencyKey: 'k', amountMinor: 1000, currency: 'ETB', email: null, phone: '251911223344', firstName: 'A', lastName: 'B', title: 't', description: 'd', returnUrl: 'https://x/r', orderId: 'o' });
+      expect(sent).toMatchObject({ amount: 1000, customer: { phone_number: '+251911223344' } });
+      expect(sent.customer).not.toHaveProperty('email');
     } finally {
       spy.mockRestore();
       env.CHAPA_SECRET_KEY = before;

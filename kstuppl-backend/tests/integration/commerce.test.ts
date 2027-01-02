@@ -77,7 +77,7 @@ describe('payment verification', () => {
 
 describe('webhooks', () => {
   it('rejects unsigned or wrongly signed webhooks but records them', async () => {
-    const body = JSON.stringify({ tx_ref: 'KST-UNKNOWN', status: 'success' });
+    const body = JSON.stringify({ webhook_type: 'payment', merchant_reference: 'KST-UNKNOWN', status: 'success' });
     const res = await api.post('/api/v1/payments/chapa/webhook').set('Content-Type', 'application/json').set('x-chapa-signature', 'deadbeef').send(body);
     expect(res.status).toBe(401);
     expect(await db.paymentEvent.count({ where: { signatureValid: false } })).toBeGreaterThan(0);
@@ -85,7 +85,7 @@ describe('webhooks', () => {
 
   it('accepts a correctly signed webhook but takes no action without server verification', async () => {
     const spy = vi.spyOn(globalThis, 'fetch');
-    const body = JSON.stringify({ tx_ref: 'KST-NOT-A-PAYMENT', status: 'success', amount: '499.00' });
+    const body = JSON.stringify({ webhook_type: 'payment', event: 'payment.success', merchant_reference: 'KST-NOT-A-PAYMENT', status: 'success', amount: '49900' });
     const signature = createHmac('sha256', 'test-webhook-secret').update(body).digest('hex');
     const res = await api.post('/api/v1/payments/chapa/webhook').set('Content-Type', 'application/json').set('x-chapa-signature', signature).send(body);
     expect(res.status).toBe(200);

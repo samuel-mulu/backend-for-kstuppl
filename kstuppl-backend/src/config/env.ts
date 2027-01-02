@@ -64,7 +64,7 @@ const schema = z
     YOUTUBE_API_KEY: optional,
     CHAPA_SECRET_KEY: optional,
     CHAPA_WEBHOOK_SECRET: optional,
-    CHAPA_BASE_URL: z.string().url().default('https://api.chapa.co/v1'),
+    CHAPA_BASE_URL: z.string().url().default('https://api.chapa.global/v2'),
   })
   .superRefine((env, ctx) => {
     const secret = env.JWT_ACCESS_SECRET ?? env.JWT_SECRET;

@@ -14,7 +14,7 @@ import { drainSms } from '../../src/modules/sms/sms.service.js';
 import { OWNER, api, bearer, login, register, type Session } from '../helpers.js';
 
 const v1 = '/api/v1';
-const SECRET = 'CHASECK_TEST-online-fee-tests';
+const SECRET = 'CHAPA_TEST_online-fee-tests';
 let owner: Session;
 let learner: Session;
 let registrationId: string;
@@ -42,7 +42,9 @@ beforeAll(async () => {
   const realFetch = globalThis.fetch;
   initialize = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith('/transaction/initialize')) return Response.json({ status: 'success', data: { checkout_url: `https://checkout.chapa.co/checkout/payment/${randomUUID()}` } });
+    if (url === `${env.CHAPA_BASE_URL}/payments/hosted`) return Response.json({ status: 'success', data: { checkout_url: `https://checkout.chapa.global/${randomUUID()}` } });
+    // Nothing else may reach Chapa from these tests.
+    if (url.startsWith(env.CHAPA_BASE_URL)) return Response.json({ status: 'error', message: 'Not available in tests', error: { code: 'NOT_FOUND' } }, { status: 404 });
     return realFetch(input, init);
   });
 });
@@ -76,7 +78,7 @@ describe('training fees paid online', () => {
   it('turns a confirmed payment into exactly one office receipt, counted once in finance', async () => {
     const before = await report();
     const started = await payOnline(learner, 150_000).expect(200);
-    expect(started.body.data.checkoutUrl).toMatch(/^https:\/\/checkout\.chapa\.co\//);
+    expect(started.body.data.checkoutUrl).toMatch(/^https:\/\/checkout\.chapa\.global\//);
     // Pressing the button again reuses the open checkout instead of starting a second one.
     const calls = initialize.mock.calls.length;
     expect((await payOnline(learner, 150_000).expect(200)).body.data.orderId).toBe(started.body.data.orderId);
@@ -142,11 +144,11 @@ describe('training fees paid online', () => {
     expect(orders[0].registration.program.name).toBe('Accounting Basics');
   });
 
-  it('accepts webhooks signed with the webhook secret or the secret key', async () => {
-    const body = JSON.stringify({ event: 'charge.success', tx_ref: 'KSF-NOT-A-PAYMENT', status: 'success' });
+  it('accepts only webhooks signed with the webhook secret', async () => {
+    const body = JSON.stringify({ webhook_type: 'payment', event: 'payment.success', merchant_reference: 'KSF-NOT-A-PAYMENT', status: 'success' });
     const send = (headers: Record<string, string>) => api.post(`${v1}/payments/chapa/webhook`).set('Content-Type', 'application/json').set(headers).send(body);
-    expect((await send({ 'x-chapa-signature': createHmac('sha256', SECRET).update(body).digest('hex') })).status).toBe(200);
-    expect((await send({ 'chapa-signature': createHmac('sha256', 'test-webhook-secret').update('test-webhook-secret').digest('hex') })).status).toBe(200);
+    expect((await send({ 'x-chapa-signature': createHmac('sha256', 'test-webhook-secret').update(body).digest('hex') })).status).toBe(200);
+    expect((await send({ 'x-chapa-signature': createHmac('sha256', SECRET).update(body).digest('hex') })).status).toBe(401);
     expect((await send({ 'x-chapa-signature': createHmac('sha256', 'someone-else').update(body).digest('hex') })).status).toBe(401);
   });
 });

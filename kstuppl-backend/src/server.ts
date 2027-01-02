@@ -2,13 +2,14 @@ import { createApp } from './app.js';
 import { db } from './config/db.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { keyMode } from './integrations/chapa.js';
 import { reconcilePending } from './modules/commerce/commerce.service.js';
 import { attachRealtime } from './modules/realtime/realtime.service.js';
 import { runReminders } from './modules/sms/reminders.js';
 import { drainSms } from './modules/sms/sms.service.js';
 
 const server = createApp().listen(env.PORT, () => {
-  logger.info({ port: env.PORT, env: env.NODE_ENV, storage: env.STORAGE_DRIVER, email: env.EMAIL_TRANSPORT, sms: env.SMS_TRANSPORT, payments: env.paymentsConfigured ? 'configured' : 'not configured' }, 'PERFECT KSTUPPL API listening');
+  logger.info({ port: env.PORT, env: env.NODE_ENV, storage: env.STORAGE_DRIVER, email: env.EMAIL_TRANSPORT, sms: env.SMS_TRANSPORT, payments: env.paymentsConfigured ? `${keyMode(env.CHAPA_SECRET_KEY)} key, ${env.CHAPA_BASE_URL}` : 'not configured' }, 'PERFECT KSTUPPL API listening');
 });
 server.requestTimeout = 60_000;
 const live = attachRealtime(server);

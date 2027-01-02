@@ -7,6 +7,7 @@ import { ApiRouter, Page, pageQuery, paging, searchText, uuid } from '../../comm
 import { ADMIN_ASSIGNABLE, PERMISSIONS, REGISTRAR_ASSIGNABLE, SUPER_ADMIN_ONLY, invalidatePermissionCache, rolePermissions } from '../../common/permissions.js';
 import { lastEmailError, sendEmail } from '../../integrations/email.js';
 import { storage } from '../../integrations/storage.js';
+import { keyMode } from '../../integrations/chapa.js';
 import { email as emailField } from '../auth/auth.schemas.js';
 import { allSettings, publicSettings, updateSettings } from '../settings/settings.service.js';
 import * as analytics from './analytics.service.js';
@@ -63,7 +64,7 @@ export const adminRoutes = new ApiRouter('Administration')
       database: { status: 'ok', latencyMs: Date.now() - started },
       email: { transport: env.EMAIL_TRANSPORT, configured: env.EMAIL_TRANSPORT === 'smtp' },
       storage: { driver: storage.name, configured: storage.name === 'r2' },
-      payments: { provider: 'Chapa', configured: env.paymentsConfigured, webhookSecretConfigured: Boolean(env.CHAPA_WEBHOOK_SECRET), mode: env.CHAPA_SECRET_KEY?.startsWith('CHASECK_TEST') ? 'test' : env.CHAPA_SECRET_KEY ? 'live' : 'not configured' },
+      payments: { provider: 'Chapa', configured: env.paymentsConfigured, webhookSecretConfigured: Boolean(env.CHAPA_WEBHOOK_SECRET), mode: keyMode(env.CHAPA_SECRET_KEY) },
       sms: { transport: env.SMS_TRANSPORT, configured: env.SMS_TRANSPORT === 'geez' },
       youtube: { metadataApiConfigured: Boolean(env.YOUTUBE_API_KEY) },
       sessions: { active: await db.session.count({ where: { revokedAt: null, replacedAt: null, expiresAt: { gt: new Date() } } }) },
