@@ -42,7 +42,7 @@ export default function RefundsPage() {
       setAction(null);
       void qc.invalidateQueries({ queryKey: ['admin-refunds'] });
       void qc.invalidateQueries({ queryKey: ['admin-overview'] });
-      toast.success(v.decision === 'APPROVE' ? 'Refund processed through Chapa' : 'Refund declined');
+      toast.success(v.decision === 'APPROVE' ? 'Refund sent to Chapa' : 'Refund declined', v.decision === 'APPROVE' ? 'Access ends when Chapa confirms the refund.' : undefined);
     },
     onError: (e) => toast.error('Decision not completed', errorMessage(e)),
   });
@@ -126,7 +126,7 @@ export default function RefundsPage() {
         open={Boolean(action)}
         onOpenChange={(o) => !o && setAction(null)}
         title={action?.decision === 'APPROVE' ? `Refund ${money(action.refund.amountMinor)} through Chapa?` : 'Decline this refund request?'}
-        description={action?.decision === 'APPROVE' ? 'The money is returned to the buyer’s original payment method and their course access ends.' : 'The learner keeps access and is told the request was declined.'}
+        description={action?.decision === 'APPROVE' ? 'The money is returned to the buyer’s original payment method. Their course access ends once Chapa confirms the refund.' : 'The learner keeps access and is told the request was declined.'}
         confirmLabel={action?.decision === 'APPROVE' ? 'Refund' : 'Decline'}
         tone={action?.decision === 'APPROVE' ? 'danger' : 'primary'}
         reason={{ label: action?.decision === 'REJECT' ? 'Reason shared with the learner' : 'Note', required: action?.decision === 'REJECT' }}

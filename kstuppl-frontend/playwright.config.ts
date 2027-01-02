@@ -70,9 +70,9 @@ export default defineConfig({
         STORAGE_DRIVER: 'local',
         LOCAL_STORAGE_DIR: './.e2e-storage',
         // Chapa itself cannot be used in tests: checkout talks to the stand-in below.
-        CHAPA_SECRET_KEY: 'CHASECK_TEST-e2e-only',
+        CHAPA_SECRET_KEY: 'CHAPA_TEST_e2e-only',
         CHAPA_WEBHOOK_SECRET: '',
-        CHAPA_BASE_URL: `${FAKE}/v1`,
+        CHAPA_BASE_URL: `${FAKE}/v2`,
       },
     },
     {
